@@ -41,6 +41,110 @@ model SellerProfile {
   rejectionReason String?
   reviewedAt      DateTime?
   createdAt       DateTime     @default(now())
+  listings        Listing[]
 
   @@index([status])
+}
+
+enum ListingKind {
+  WATCH
+  STRAP
+}
+
+enum ListingCondition {
+  NEW
+  USED
+}
+
+enum ListingStatus {
+  DRAFT
+  IN_REVIEW
+  ACTIVE
+  REJECTED
+  SUSPENDED
+}
+
+enum PhotoPurpose {
+  PUBLIC
+  PROOF
+}
+
+model Listing {
+  id                  String             @id @default(uuid()) @db.Uuid
+  sellerId            String             @db.Uuid
+  seller              SellerProfile      @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  kind                ListingKind
+  slug                String             @unique
+  title               String
+  brand               String
+  description         String
+  priceCents          Int
+  shippingCents       Int                @default(0)
+  stock               Int                @default(1)
+  condition           ListingCondition
+  status              ListingStatus      @default(DRAFT)
+  rejectionReason     String?
+  serialNumber        String?
+  invoiceKey          String?
+  hasPapers           Boolean            @default(false)
+  originalityDeclared Boolean            @default(false)
+  verifiedOriginal    Boolean            @default(false)
+  reviewedAt          DateTime?
+  reviewedById        String?            @db.Uuid
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+  watchSpec           WatchSpec?
+  strapSpec           StrapSpec?
+  photos              ListingPhoto[]
+  reviewLogs          ListingReviewLog[]
+
+  @@index([status, kind])
+  @@index([sellerId])
+}
+
+model WatchSpec {
+  listingId       String   @id @db.Uuid
+  listing         Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  category        String
+  movement        String
+  caseMaterial    String
+  strap           String
+  dial            String
+  diameterMm      Int
+  glass           String
+  waterResistance String
+  highlights      String[]
+}
+
+model StrapSpec {
+  listingId String  @id @db.Uuid
+  listing   Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  material  String
+  widthMm   Int
+  color     String
+  finish    String
+}
+
+model ListingPhoto {
+  id         String       @id @default(uuid()) @db.Uuid
+  listingId  String       @db.Uuid
+  listing    Listing      @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  storageKey String
+  purpose    PhotoPurpose
+  position   Int          @default(0)
+  createdAt  DateTime     @default(now())
+
+  @@index([listingId])
+}
+
+model ListingReviewLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  listingId String   @db.Uuid
+  listing   Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  adminId   String   @db.Uuid
+  action    String
+  reason    String?
+  createdAt DateTime @default(now())
+
+  @@index([listingId])
 }

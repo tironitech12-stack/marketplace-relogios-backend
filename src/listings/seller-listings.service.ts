@@ -1,0 +1,204 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { randomBytes } from 'crypto';
+import { PrismaService } from '../prisma/prisma.service';
+import {
+  AddPhotoDto,
+  CreateListingDto,
+  UpdateListingDto,
+} from './dto/listing.dto';
+import { isValidNfeKey, normalizeNfeKey } from './rules/nfe-key';
+import { makeSlug } from './rules/slug';
+import { checkSubmittable } from './rules/submit-rules';
+
+const INCLUDE = { watchSpec: true, strapSpec: true, photos: true } as const;
+const EDITABLE = ['DRAFT', 'REJECTED', 'ACTIVE'];
+const MAX_PUBLIC_PHOTOS = 8;
+const MAX_PROOF_PHOTOS = 10;
+
+/** `undefined` = não mexe; ''/null = limpa; texto = valida e normaliza. */
+function cleanKey(raw: string | null | undefined) {
+  if (raw === undefined) return undefined;
+  if (raw === null || raw.trim() === '') return null;
+  if (!isValidNfeKey(raw))
+    throw new BadRequestException('A chave da NF-e informada é inválida');
+  return normalizeNfeKey(raw);
+}
+const cleanText = (raw: string | null | undefined) =>
+  raw === undefined ? undefined : raw === null || raw === '' ? null : raw;
+
+@Injectable()
+export class SellerListingsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  private async sellerId(userId: string) {
+    const p = await this.prisma.sellerProfile.findUnique({ where: { userId } });
+    if (!p) throw new NotFoundException('Você ainda não tem uma loja');
+    return p.id;
+  }
+
+  private async mine(userId: string, id: string) {
+    const sellerId = await this.sellerId(userId);
+    const l = await this.prisma.listing.findFirst({
+      where: { id, sellerId },
+      include: INCLUDE,
+    });
+    if (!l) throw new NotFoundException('Anúncio não encontrado');
+    return l;
+  }
+
+  async create(userId: string, dto: CreateListingDto) {
+    const sellerId = await this.sellerId(userId);
+    const invoiceKey = cleanKey(dto.invoiceKey);
+    return this.prisma.listing.create({
+      data: {
+        sellerId,
+        kind: dto.kind,
+        slug: makeSlug(dto.title, randomBytes(3).toString('hex')),
+        title: dto.title,
+        brand: dto.brand,
+        description: dto.description,
+        priceCents: dto.priceCents,
+        shippingCents: dto.shippingCents ?? 0,
+        stock: dto.stock ?? 1,
+        condition: dto.condition,
+        serialNumber: cleanText(dto.serialNumber) ?? null,
+        invoiceKey: invoiceKey ?? null,
+        hasPapers: dto.hasPapers ?? false,
+        originalityDeclared: dto.originalityDeclared ?? false,
+        ...(dto.kind === 'WATCH' && dto.watch
+          ? { watchSpec: { create: dto.watch } }
+          : {}),
+        ...(dto.kind === 'STRAP' && dto.strap
+          ? { strapSpec: { create: dto.strap } }
+          : {}),
+      },
+      include: INCLUDE,
+    });
+  }
+
+  async list(userId: string) {
+    const sellerId = await this.sellerId(userId);
+    return this.prisma.listing.findMany({
+      where: { sellerId },
+      include: INCLUDE,
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  get(userId: string, id: string) {
+    return this.mine(userId, id);
+  }
+
+  async update(userId: string, id: string, dto: UpdateListingDto) {
+    const l = await this.mine(userId, id);
+    if (!EDITABLE.includes(l.status))
+      throw new ConflictException(
+        l.status === 'IN_REVIEW'
+          ? 'O anúncio está em análise e não pode ser editado'
+          : 'Este anúncio não pode ser editado',
+      );
+    const invoiceKey = cleanKey(dto.invoiceKey);
+    const { watch, strap, ...fields } = dto;
+    return this.prisma.listing.update({
+      where: { id },
+      data: {
+        ...fields,
+        serialNumber: cleanText(dto.serialNumber),
+        invoiceKey,
+        // Qualquer edição exige nova análise: nada sem revisão continua à venda.
+        status: 'DRAFT',
+        rejectionReason: null,
+        verifiedOriginal: false,
+        reviewedAt: null,
+        ...(l.kind === 'WATCH' && watch
+          ? { watchSpec: { update: watch } }
+          : {}),
+        ...(l.kind === 'STRAP' && strap
+          ? { strapSpec: { update: strap } }
+          : {}),
+      },
+      include: INCLUDE,
+    });
+  }
+
+  async remove(userId: string, id: string) {
+    const l = await this.mine(userId, id);
+    if (!['DRAFT', 'REJECTED'].includes(l.status))
+      throw new ConflictException(
+        'Só é possível excluir rascunhos ou anúncios rejeitados',
+      );
+    await this.prisma.listing.delete({ where: { id } });
+    return { deleted: true };
+  }
+
+  async addPhoto(userId: string, id: string, dto: AddPhotoDto) {
+    const l = await this.mine(userId, id);
+    if (!['DRAFT', 'REJECTED'].includes(l.status))
+      throw new ConflictException(
+        'Edite o anúncio (volta para rascunho) antes de alterar as fotos',
+      );
+    if (
+      !dto.storageKey.startsWith(`${id}/`) ||
+      dto.storageKey.includes('..') ||
+      dto.storageKey.includes('//')
+    )
+      throw new BadRequestException(
+        'A chave da foto deve ficar dentro da pasta do anúncio',
+      );
+    const count = await this.prisma.listingPhoto.count({
+      where: { listingId: id, purpose: dto.purpose },
+    });
+    const max = dto.purpose === 'PUBLIC' ? MAX_PUBLIC_PHOTOS : MAX_PROOF_PHOTOS;
+    if (count >= max)
+      throw new BadRequestException(`Limite de ${max} fotos atingido`);
+    await this.prisma.listingPhoto.create({
+      data: {
+        listingId: id,
+        storageKey: dto.storageKey,
+        purpose: dto.purpose,
+        position: count,
+      },
+    });
+    return this.mine(userId, id);
+  }
+
+  async removePhoto(userId: string, id: string, photoId: string) {
+    const l = await this.mine(userId, id);
+    if (!['DRAFT', 'REJECTED'].includes(l.status))
+      throw new ConflictException(
+        'Edite o anúncio (volta para rascunho) antes de alterar as fotos',
+      );
+    const photo = await this.prisma.listingPhoto.findFirst({
+      where: { id: photoId, listingId: id },
+    });
+    if (!photo) throw new NotFoundException('Foto não encontrada');
+    await this.prisma.listingPhoto.delete({ where: { id: photoId } });
+    return this.mine(userId, id);
+  }
+
+  async submit(userId: string, id: string) {
+    const l = await this.mine(userId, id);
+    if (!['DRAFT', 'REJECTED'].includes(l.status))
+      throw new ConflictException('Este anúncio não pode ser enviado agora');
+    const issues = checkSubmittable({
+      kind: l.kind,
+      condition: l.condition,
+      serialNumber: l.serialNumber,
+      invoiceKey: l.invoiceKey,
+      originalityDeclared: l.originalityDeclared,
+      proofPhotoCount: l.photos.filter((p) => p.purpose === 'PROOF').length,
+      publicPhotoCount: l.photos.filter((p) => p.purpose === 'PUBLIC').length,
+    });
+    if (issues.length > 0) throw new BadRequestException(issues);
+    return this.prisma.listing.update({
+      where: { id },
+      data: { status: 'IN_REVIEW', rejectionReason: null },
+      include: INCLUDE,
+    });
+  }
+}
