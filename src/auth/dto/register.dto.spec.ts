@@ -42,4 +42,15 @@ describe('RegisterDto', () => {
     };
     expect(await erros({ ...valido, role: 'SELLER', seller })).toHaveLength(0);
   });
+
+  it('rejeita seller enviado como lista em vez de objeto', async () => {
+    const seller = {
+      storeName: 'Tempo & Cia',
+      document: '12345678901',
+      description: 'Relógios',
+    };
+    expect(
+      await erros({ ...valido, role: 'SELLER', seller: [seller] }),
+    ).not.toHaveLength(0);
+  });
 });

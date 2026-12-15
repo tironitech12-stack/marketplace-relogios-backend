@@ -110,4 +110,31 @@ describe('Auth (e2e)', () => {
       role: 'CUSTOMER',
     });
   });
+
+  it('POST /auth/register com seller em formato de lista responde 400', async () => {
+    const seller = {
+      storeName: 'Tempo & Cia',
+      document: '12345678901',
+      description: 'Relógios',
+    };
+    await http()
+      .post('/auth/register')
+      .send({ ...cadastro, role: 'SELLER', seller: [seller] })
+      .expect(400);
+    expect(prisma.users).toHaveLength(0);
+  });
+
+  it('POST /auth/login bloqueia com 429 depois de 10 tentativas em um minuto', async () => {
+    await http().post('/auth/register').send(cadastro).expect(201);
+    for (let i = 0; i < 10; i++) {
+      await http()
+        .post('/auth/login')
+        .send({ email: cadastro.email, password: 'errada-123' })
+        .expect(401);
+    }
+    await http()
+      .post('/auth/login')
+      .send({ email: cadastro.email, password: 'errada-123' })
+      .expect(429);
+  });
 });

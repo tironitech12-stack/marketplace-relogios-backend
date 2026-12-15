@@ -3,6 +3,7 @@ import {
   IsDefined,
   IsEmail,
   IsIn,
+  IsObject,
   IsNotEmpty,
   IsString,
   Matches,
@@ -52,6 +53,7 @@ export class RegisterDto {
 
   @ValidateIf((o: RegisterDto) => o.role === 'SELLER')
   @IsDefined({ message: 'Dados da loja são obrigatórios para vendedores' })
+  @IsObject({ message: 'Dados da loja devem ser um objeto' })
   @ValidateNested()
   @Type(() => SellerDataDto)
   seller?: SellerDataDto;
