@@ -40,6 +40,14 @@ Nunca envie o `.env` para o GitHub (já está no `.gitignore`).
 | GET | `/admin/listings?status=` | admin | Fila de anúncios (padrão `IN_REVIEW`) |
 | GET | `/admin/listings/:id` | admin | Detalhe com série, chave da nota, fotos de prova e histórico |
 | POST | `/admin/listings/:id/approve` \| `reject` \| `suspend` \| `reinstate` | admin | Decide o anúncio (`reject` e `suspend` exigem `{ "reason": "..." }`) |
+| GET/POST/DELETE | `/cart`, `/cart/items`, `/cart/items/:listingId` | cliente | Carrinho agrupado por loja (`POST /cart/items {listingId, quantity}`, `PATCH`/`DELETE` por item, `DELETE /cart` limpa) |
+| POST | `/orders` | cliente | Fecha o carrinho: um pedido por loja, estoque reservado por 30 min. Corpo: `recipientName`, `phone`, `zipCode`, `street`, `streetNumber`, `complement?`, `district`, `city`, `state` |
+| GET | `/orders`, `/orders/:id` | cliente | Lista / detalha os próprios pedidos |
+| POST | `/orders/:id/cancel` | cliente | Cancela pedido que ainda aguarda pagamento (estoque volta) |
+| POST | `/orders/:id/confirm-delivery` | cliente | Confirma o recebimento; repasse liberado 7 dias depois |
+| GET | `/seller/orders`, `/seller/orders/:id` | vendedor aprovado | Pedidos da loja (endereço do comprador só após o pagamento) |
+| POST | `/seller/orders/:id/ship` | vendedor aprovado | Marca como enviado: `{ trackingCode, invoiceKey? }` (loja com CNPJ **exige** a chave da NF-e da venda) |
+| GET | `/admin/orders?status=`, `/admin/orders/:id` | admin | Acompanha todos os pedidos, com comprador e loja |
 
 Autenticação: envie `Authorization: Bearer <accessToken>`.
 
@@ -56,6 +64,12 @@ Autenticação: envie `Authorization: Bearer <accessToken>`.
 - A vitrine só mostra anúncios ativos, com estoque, de loja aprovada. Série, chave da nota e fotos de prova nunca saem em rotas públicas. CPF do vendedor é mascarado; CNPJ aparece inteiro.
 - Para enviar anúncio a loja precisa ter telefone e endereço completos. Na vitrine, loja com CNPJ mostra telefone e endereço; com CPF mostra só cidade e UF.
 - Valores em centavos. Upload do arquivo é direto ao Supabase Storage (URL assinada, a fazer); a API só registra a chave.
+
+### Carrinho e pedidos
+- Estados: `PENDING_PAYMENT` → `PAID` → `SHIPPED` → `DELIVERED`; `PENDING_PAYMENT` → `CANCELLED` (cliente ou expiração).
+- Checkout é tudo ou nada: baixa de estoque condicional dentro de uma transação; se qualquer item falhar, nada é baixado e o carrinho fica intacto. Reserva de 30 min; uma rotina por minuto cancela pedidos vencidos e devolve o estoque.
+- Comissão (`COMMISSION_BPS`, padrão 1200 = 12%) é sobre os produtos, sem frete, e fica registrada no pedido. `sellerNetCents` = total − comissão.
+- Confirmação de pagamento é o método interno `OrdersService.markPaid` (não há rota HTTP); o webhook do Asaas vai chamá-lo na próxima etapa.
 
 ## Testes
 

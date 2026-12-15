@@ -28,6 +28,8 @@ model User {
   role          Role
   createdAt     DateTime       @default(now())
   sellerProfile SellerProfile?
+  cartItems     CartItem[]
+  orders        Order[]
 }
 
 model SellerProfile {
@@ -50,6 +52,7 @@ model SellerProfile {
   city            String?
   state           String?
   listings        Listing[]
+  orders          Order[]
 
   @@index([status])
 }
@@ -105,6 +108,8 @@ model Listing {
   strapSpec           StrapSpec?
   photos              ListingPhoto[]
   reviewLogs          ListingReviewLog[]
+  cartItems           CartItem[]
+  orderItems          OrderItem[]
 
   @@index([status, kind])
   @@index([sellerId])
@@ -155,4 +160,78 @@ model ListingReviewLog {
   createdAt DateTime @default(now())
 
   @@index([listingId])
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  PAID
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+model CartItem {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listingId String   @db.Uuid
+  listing   Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  quantity  Int
+  createdAt DateTime @default(now())
+
+  @@unique([userId, listingId])
+}
+
+model Order {
+  id              String        @id @default(uuid()) @db.Uuid
+  buyerId         String        @db.Uuid
+  buyer           User          @relation(fields: [buyerId], references: [id])
+  sellerId        String        @db.Uuid
+  seller          SellerProfile @relation(fields: [sellerId], references: [id])
+  status          OrderStatus   @default(PENDING_PAYMENT)
+  subtotalCents   Int
+  shippingCents   Int
+  totalCents      Int
+  commissionBps   Int
+  commissionCents Int
+  sellerNetCents  Int
+  recipientName   String
+  phone           String
+  zipCode         String
+  street          String
+  streetNumber    String
+  complement      String?
+  district        String
+  city            String
+  state           String
+  expiresAt       DateTime
+  paidAt          DateTime?
+  shippedAt       DateTime?
+  trackingCode    String?
+  saleInvoiceKey  String?
+  deliveredAt     DateTime?
+  payoutReleaseAt DateTime?
+  cancelledAt     DateTime?
+  cancelReason    String?
+  createdAt       DateTime      @default(now())
+  items           OrderItem[]
+
+  @@index([buyerId])
+  @@index([sellerId, status])
+  @@index([status, expiresAt])
+}
+
+model OrderItem {
+  id             String  @id @default(uuid()) @db.Uuid
+  orderId        String  @db.Uuid
+  order          Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  listingId      String  @db.Uuid
+  listing        Listing @relation(fields: [listingId], references: [id])
+  title          String
+  brand          String
+  unitPriceCents Int
+  shippingCents  Int
+  quantity       Int
+
+  @@index([orderId])
 }

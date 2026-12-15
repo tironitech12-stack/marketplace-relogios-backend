@@ -23,4 +23,17 @@ describe('validateEnv', () => {
     expect(env.JWT_EXPIRES_IN).toBe('1d');
     expect(env.PORT).toBe(3000);
   });
+
+  it('COMMISSION_BPS vale 1200 (12%) por padrão e aceita 0 a 5000', () => {
+    expect(validateEnv(base).COMMISSION_BPS).toBe(1200);
+    expect(validateEnv({ ...base, COMMISSION_BPS: '800' }).COMMISSION_BPS).toBe(
+      800,
+    );
+    expect(() => validateEnv({ ...base, COMMISSION_BPS: '6000' })).toThrow(
+      /COMMISSION_BPS/,
+    );
+    expect(() => validateEnv({ ...base, COMMISSION_BPS: '-1' })).toThrow(
+      /COMMISSION_BPS/,
+    );
+  });
 });

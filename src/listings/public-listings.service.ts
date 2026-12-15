@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { VISIBLE_LISTING as VISIBLE } from './visibility';
 import { ListListingsQueryDto } from './dto/list-listings-query.dto';
 
 const INCLUDE = {
@@ -8,13 +9,6 @@ const INCLUDE = {
   strapSpec: true,
   photos: true,
   seller: true,
-} as const;
-
-/** Só anúncios ativos, com estoque e de loja aprovada aparecem para o público. */
-const VISIBLE = {
-  status: 'ACTIVE',
-  stock: { gte: 1 },
-  seller: { status: 'APPROVED' },
 } as const;
 
 /** CNPJ aparece inteiro (exigência do Decreto 7.962/2013); CPF é mascarado. */

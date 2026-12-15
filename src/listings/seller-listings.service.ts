@@ -133,6 +133,13 @@ export class SellerListingsService {
       throw new ConflictException(
         'Só é possível excluir rascunhos ou anúncios rejeitados',
       );
+    const orders = await this.prisma.orderItem.count({
+      where: { listingId: id },
+    });
+    if (orders > 0)
+      throw new ConflictException(
+        'Anúncio com pedidos não pode ser excluído; edite-o ou peça a suspensão',
+      );
     await this.prisma.listing.delete({ where: { id } });
     return { deleted: true };
   }

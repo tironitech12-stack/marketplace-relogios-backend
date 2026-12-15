@@ -5,6 +5,8 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  Max,
+  Min,
   MinLength,
   validateSync,
 } from 'class-validator';
@@ -27,6 +29,12 @@ export class EnvVars {
 
   @IsInt()
   PORT: number = 3000;
+
+  /** Comissão da plataforma em pontos-base (1200 = 12%). */
+  @IsInt()
+  @Min(0)
+  @Max(5000)
+  COMMISSION_BPS: number = 1200;
 }
 
 export function validateEnv(config: Record<string, unknown>): EnvVars {

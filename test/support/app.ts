@@ -2,6 +2,7 @@
 import { INestApplication } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
+import { randomUUID } from 'crypto';
 import request from 'supertest';
 import { createFakePrisma } from './fake-prisma';
 
@@ -79,7 +80,61 @@ export async function createTestApp() {
     });
     return { userId: 'admin-1', headers: auth('admin-1', 'ADMIN') };
   };
-  return { app, prisma: prisma as any, http, auth, addSeller, admin };
+  let c = 0;
+  const addCustomer = () => {
+    c++;
+    const userId = `cust-${c}`;
+    prisma.users.push({
+      id: userId,
+      name: `Cliente ${c}`,
+      email: `c${c}@e.com`,
+      role: 'CUSTOMER',
+      passwordHash: 'x',
+    });
+    return { userId, headers: auth(userId, 'CUSTOMER') };
+  };
+  let l = 0;
+  /** Insere um anúncio direto no banco falso (padrão: ativo, novo, estoque 1, R$ 1.000 + R$ 20 de frete). */
+  const addListing = (sellerId: string, over: Record<string, unknown> = {}) => {
+    l++;
+    const id = randomUUID();
+    prisma.listings.push({
+      id,
+      sellerId,
+      kind: 'WATCH',
+      slug: `anuncio-${l}`,
+      title: `Relógio ${l}`,
+      brand: 'Aurel',
+      description: 'desc',
+      priceCents: 100000,
+      shippingCents: 2000,
+      stock: 1,
+      condition: 'NEW',
+      status: 'ACTIVE',
+      rejectionReason: null,
+      serialNumber: 'SN',
+      invoiceKey: null,
+      hasPapers: false,
+      originalityDeclared: true,
+      verifiedOriginal: false,
+      reviewedAt: null,
+      reviewedById: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      ...over,
+    });
+    return id as string;
+  };
+  return {
+    app,
+    prisma: prisma as any,
+    http,
+    auth,
+    addSeller,
+    admin,
+    addCustomer,
+    addListing,
+  };
 }
 
 export const watchBody = (over: Record<string, unknown> = {}) => ({

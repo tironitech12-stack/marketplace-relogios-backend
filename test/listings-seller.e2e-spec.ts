@@ -190,4 +190,19 @@ describe('Anúncios do vendedor (e2e)', () => {
       (await t.http().get(`/seller/listings/${body.id}`).set(s.headers)).status,
     ).toBe(404);
   });
+
+  it('anúncio que já teve pedido não pode ser excluído (409)', async () => {
+    const s = t.addSeller();
+    const { body } = await criar(s.headers);
+    t.prisma.orderItems.push({
+      id: 'oi-1',
+      orderId: 'o-1',
+      listingId: body.id,
+    });
+    const res = await t
+      .http()
+      .delete(`/seller/listings/${body.id}`)
+      .set(s.headers);
+    expect(res.status).toBe(409);
+  });
 });

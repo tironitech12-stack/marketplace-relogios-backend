@@ -12,6 +12,51 @@ export function createFakePrisma() {
   const strapSpecs: Row[] = [];
   const photos: Row[] = [];
   const reviewLogs: Row[] = [];
+  const carts: Row[] = [];
+  const orders: Row[] = [];
+  const orderItems: Row[] = [];
+  const allStores = () => [
+    users,
+    profiles,
+    listings,
+    watchSpecs,
+    strapSpecs,
+    photos,
+    reviewLogs,
+    carts,
+    orders,
+    orderItems,
+  ];
+  /** Aplica `{ decrement }` / `{ increment }` do Prisma ou grava o valor direto. */
+  const applyData = (row: Row, data: Row) => {
+    for (const [k, v] of Object.entries(data)) {
+      if (
+        v &&
+        typeof v === 'object' &&
+        !(v instanceof Date) &&
+        !Array.isArray(v)
+      ) {
+        if ('decrement' in v) row[k] = row[k] - v.decrement;
+        else if ('increment' in v) row[k] = row[k] + v.increment;
+        else row[k] = v;
+      } else if (v !== undefined) row[k] = v;
+    }
+  };
+  const hydrateOrder = (o: Row | undefined, include?: any) => {
+    if (!o) return null;
+    const out: Row = { ...o };
+    if (include?.items)
+      out.items = orderItems
+        .filter((i) => i.orderId === o.id)
+        .map((i) => ({ ...i }));
+    if (include?.seller)
+      out.seller = { ...(profiles.find((p) => p.id === o.sellerId) ?? {}) };
+    if (include?.buyer) {
+      const u = users.find((x) => x.id === o.buyerId);
+      out.buyer = u ? { id: u.id, name: u.name, email: u.email } : null;
+    }
+    return out;
+  };
 
   const getPath = (row: Row, key: string) => row[key];
   /** Avalia um subconjunto do `where` do Prisma: igualdade, in, contains, gte/lte, AND/OR e relação seller. */
@@ -101,15 +146,40 @@ export function createFakePrisma() {
       ? { ...p, user: users.find((u) => u.id === p.userId) }
       : { ...p };
 
-  return {
+  let txQueue: Promise<unknown> = Promise.resolve();
+  const api: any = {
     users,
     profiles,
     listings,
+    carts,
+    orders,
+    orderItems,
     watchSpecs,
     photos,
     reviewLogs,
     $connect: async () => {},
     $disconnect: async () => {},
+    /** Transação simulada: se a função lançar erro, todo o estado é restaurado. */
+    $transaction: async (arg: any) => {
+      if (Array.isArray(arg)) return Promise.all(arg);
+      // Transações em fila (isolamento total), como num banco real sob conflito.
+      const run = async () => {
+        const snapshot = allStores().map((a) =>
+          a.map((r) => structuredClone(r)),
+        );
+        try {
+          return await arg(api);
+        } catch (e) {
+          allStores().forEach((a, i) => {
+            a.splice(0, a.length, ...snapshot[i]);
+          });
+          throw e;
+        }
+      };
+      const result = txQueue.then(run, run);
+      txQueue = result.catch(() => undefined);
+      return result;
+    },
     user: {
       findUnique: async ({ where, include }: any) =>
         withProfile(
@@ -218,6 +288,11 @@ export function createFakePrisma() {
           .slice(start, take === undefined ? undefined : start + take)
           .map((l) => hydrateListing(l, include));
       },
+      updateMany: async ({ where, data }: any) => {
+        const rows = listings.filter((l) => matches(l, where));
+        rows.forEach((l) => applyData(l, data));
+        return { count: rows.length };
+      },
       count: async ({ where }: any = {}) =>
         listings.filter((l) => matches(l, where)).length,
       update: async ({ where, data, include }: any) => {
@@ -254,6 +329,113 @@ export function createFakePrisma() {
         return gone;
       },
     },
+    cartItem: {
+      findMany: async ({ where, include, orderBy }: any = {}) =>
+        sortRows(
+          carts.filter((c) => matches(c, where)),
+          orderBy,
+        ).map((c) => {
+          const out: Row = { ...c };
+          if (include?.listing)
+            out.listing = hydrateListing(
+              listings.find((l) => l.id === c.listingId),
+              include.listing === true ? {} : include.listing.include,
+            );
+          return out;
+        }),
+      findUnique: async ({ where }: any) => {
+        const k = where.userId_listingId;
+        return (
+          carts.find((c) =>
+            k
+              ? c.userId === k.userId && c.listingId === k.listingId
+              : c.id === where.id,
+          ) ?? null
+        );
+      },
+      create: async ({ data }: any) => {
+        if (
+          carts.some(
+            (c) => c.userId === data.userId && c.listingId === data.listingId,
+          )
+        )
+          throw Object.assign(new Error('Unique constraint'), {
+            code: 'P2002',
+          });
+        const c = { id: randomUUID(), createdAt: new Date(), ...data };
+        carts.push(c);
+        return { ...c };
+      },
+      update: async ({ where, data }: any) => {
+        const k = where.userId_listingId;
+        const c = carts.find((x) =>
+          k
+            ? x.userId === k.userId && x.listingId === k.listingId
+            : x.id === where.id,
+        );
+        if (!c) throw Object.assign(new Error('Not found'), { code: 'P2025' });
+        applyData(c, data);
+        return { ...c };
+      },
+      deleteMany: async ({ where }: any = {}) => {
+        let count = 0;
+        for (let i = carts.length - 1; i >= 0; i--)
+          if (matches(carts[i], where)) {
+            carts.splice(i, 1);
+            count++;
+          }
+        return { count };
+      },
+    },
+    order: {
+      create: async ({ data, include }: any) => {
+        const { items, ...rest } = data;
+        const o = {
+          id: randomUUID(),
+          status: 'PENDING_PAYMENT',
+          createdAt: new Date(),
+          paidAt: null,
+          shippedAt: null,
+          trackingCode: null,
+          saleInvoiceKey: null,
+          deliveredAt: null,
+          payoutReleaseAt: null,
+          cancelledAt: null,
+          cancelReason: null,
+          complement: null,
+          ...rest,
+        };
+        orders.push(o);
+        for (const it of items?.create ?? [])
+          orderItems.push({ id: randomUUID(), orderId: o.id, ...it });
+        return hydrateOrder(o, include);
+      },
+      findMany: async ({ where, include, orderBy }: any = {}) =>
+        sortRows(
+          orders.filter((o) => matches(o, where)),
+          orderBy,
+        ).map((o) => hydrateOrder(o, include)),
+      findFirst: async ({ where, include }: any = {}) =>
+        hydrateOrder(
+          orders.find((o) => matches(o, where)),
+          include,
+        ),
+      update: async ({ where, data, include }: any) => {
+        const o = orders.find((x) => x.id === where.id);
+        if (!o) throw Object.assign(new Error('Not found'), { code: 'P2025' });
+        applyData(o, data);
+        return hydrateOrder(o, include);
+      },
+      updateMany: async ({ where, data }: any) => {
+        const rows = orders.filter((o) => matches(o, where));
+        rows.forEach((o) => applyData(o, data));
+        return { count: rows.length };
+      },
+    },
+    orderItem: {
+      count: async ({ where }: any = {}) =>
+        orderItems.filter((i) => matches(i, where)).length,
+    },
     listingPhoto: {
       create: async ({ data }: any) => {
         const p = { id: randomUUID(), createdAt: new Date(), ...data };
@@ -279,4 +461,5 @@ export function createFakePrisma() {
       },
     },
   };
+  return api;
 }
