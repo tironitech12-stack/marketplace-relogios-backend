@@ -30,6 +30,15 @@ Nunca envie o `.env` para o GitHub (já está no `.gitignore`).
 | GET | `/admin/sellers?status=` | admin | Lista vendedores por status (padrão `PENDING`) |
 | POST | `/admin/sellers/:id/approve` | admin | Aprova o vendedor |
 | POST | `/admin/sellers/:id/reject` | admin | Rejeita o vendedor; corpo `{ "reason": "..." }` |
+| GET | `/listings` | público | Vitrine: filtros `q`, `kind`, `brand`, `category`, `condition`, `minPrice`, `maxPrice` (centavos), `sort` (`newest`, `price_asc`, `price_desc`), `page`, `pageSize` (máx. 50) |
+| GET | `/listings/:slug` | público | Detalhe do anúncio ativo (com loja e preço total) |
+| POST/GET | `/seller/listings` | vendedor aprovado | Cria / lista os próprios anúncios |
+| GET/PATCH/DELETE | `/seller/listings/:id` | vendedor aprovado | Vê, edita (volta a rascunho) ou exclui (só rascunho/rejeitado) |
+| POST/DELETE | `/seller/listings/:id/photos[/:photoId]` | vendedor aprovado | Registra / remove foto (`storageKey` dentro de `<id>/`, `purpose` `PUBLIC` ou `PROOF`) |
+| POST | `/seller/listings/:id/submit` | vendedor aprovado | Envia para análise (devolve a lista de pendências se faltar algo) |
+| GET | `/admin/listings?status=` | admin | Fila de anúncios (padrão `IN_REVIEW`) |
+| GET | `/admin/listings/:id` | admin | Detalhe com série, chave da nota, fotos de prova e histórico |
+| POST | `/admin/listings/:id/approve` \| `reject` \| `suspend` \| `reinstate` | admin | Decide o anúncio (`reject` e `suspend` exigem `{ "reason": "..." }`) |
 
 Autenticação: envie `Authorization: Bearer <accessToken>`.
 
@@ -38,6 +47,13 @@ Autenticação: envie `Authorization: Bearer <accessToken>`.
 - Ninguém vira admin pela API; o admin vem do seed.
 - Vendedor nasce `PENDING`. A trava `ApprovedSellerGuard` (`src/sellers`) deve proteger as rotas de anúncio dos próximos planos.
 - Admin pode rejeitar (suspender) um vendedor já aprovado e reaprovar um rejeitado.
+
+### Catálogo e originalidade
+- Anúncio: `DRAFT` → `IN_REVIEW` → `ACTIVE` ou `REJECTED` (motivo). Editar um anúncio ativo volta para `DRAFT`.
+- Para enviar: declaração de originalidade, ≥ 3 fotos de **prova** (privadas) e ≥ 1 foto pública. Relógio exige nº de série; item **novo** exige chave da NF-e de compra (44 dígitos, dígito verificador conferido). Usado pode seguir sem nota.
+- Selo `verifiedOriginal` só quando o admin aprova **e** há comprovante (chave de nota ou papéis declarados).
+- A vitrine só mostra anúncios ativos, com estoque, de loja aprovada. Série, chave da nota e fotos de prova nunca saem em rotas públicas. CPF do vendedor é mascarado; CNPJ aparece inteiro.
+- Valores em centavos. Upload do arquivo é direto ao Supabase Storage (URL assinada, a fazer); a API só registra a chave.
 
 ## Testes
 

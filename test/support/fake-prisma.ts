@@ -20,6 +20,11 @@ export function createFakePrisma() {
     return Object.entries(where).every(([key, cond]: [string, any]) => {
       if (key === 'AND') return (cond as any[]).every((c) => matches(row, c));
       if (key === 'OR') return (cond as any[]).some((c) => matches(row, c));
+      if (key === 'watchSpec')
+        return matches(
+          watchSpecs.find((w) => w.listingId === row.id) ?? {},
+          cond,
+        );
       if (key === 'seller')
         return matches(profiles.find((p) => p.id === row.sellerId) ?? {}, cond);
       const v = getPath(row, key);
@@ -32,7 +37,13 @@ export function createFakePrisma() {
         if ('gte' in cond && !(v >= cond.gte)) return false;
         if ('lte' in cond && !(v <= cond.lte)) return false;
         if ('not' in cond && v === cond.not) return false;
-        if ('equals' in cond && v !== cond.equals) return false;
+        if ('equals' in cond) {
+          const same =
+            cond.mode === 'insensitive'
+              ? String(v).toLowerCase() === String(cond.equals).toLowerCase()
+              : v === cond.equals;
+          if (!same) return false;
+        }
         return true;
       }
       return v === cond;
@@ -60,6 +71,11 @@ export function createFakePrisma() {
       out.photos = sortRows(
         photos.filter((x) => x.listingId === l.id),
         { position: 'asc' },
+      );
+    if (include?.reviewLogs)
+      out.reviewLogs = sortRows(
+        reviewLogs.filter((x) => x.listingId === l.id),
+        { createdAt: 'asc' },
       );
     if (include?.seller) {
       const p = profiles.find((x) => x.id === l.sellerId);
@@ -89,6 +105,7 @@ export function createFakePrisma() {
     users,
     profiles,
     listings,
+    watchSpecs,
     photos,
     reviewLogs,
     $connect: async () => {},
@@ -206,8 +223,15 @@ export function createFakePrisma() {
       update: async ({ where, data, include }: any) => {
         const l = listings.find((x) => x.id === where.id);
         if (!l) throw Object.assign(new Error('Not found'), { code: 'P2025' });
-        const { watchSpec, strapSpec, ...rest } = data;
+        const { watchSpec, strapSpec, reviewLogs: logs, ...rest } = data;
         Object.assign(l, rest, { updatedAt: new Date() });
+        if (logs?.create)
+          reviewLogs.push({
+            id: randomUUID(),
+            createdAt: new Date(),
+            listingId: l.id,
+            ...logs.create,
+          });
         if (watchSpec?.update) {
           const w = watchSpecs.find((x) => x.listingId === l.id);
           if (w) Object.assign(w, watchSpec.update);
