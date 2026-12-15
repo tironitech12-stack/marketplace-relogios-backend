@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -41,6 +42,7 @@ const cleanText = (raw: string | null | undefined) =>
 
 @Injectable()
 export class SellerListingsService {
+  private readonly logger = new Logger(SellerListingsService.name);
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
@@ -151,7 +153,24 @@ export class SellerListingsService {
         'Anúncio com pedidos não pode ser excluído; edite-o ou peça a suspensão',
       );
     await this.prisma.listing.delete({ where: { id } });
+    await Promise.all(l.photos.map((photo) => this.cleanupPhoto(photo)));
     return { deleted: true };
+  }
+
+  /** A exclusão no banco já ocorreu. Falhas no Storage precisam de limpeza posterior. */
+  private async cleanupPhoto(photo: {
+    purpose: 'PUBLIC' | 'PROOF';
+    storageKey: string;
+  }) {
+    if (!this.storage.isConfigured()) {
+      this.logger.warn(`Storage indisponível para limpeza de ${photo.storageKey}`);
+      return;
+    }
+    try {
+      await this.storage.remove(this.storage.bucketFor(photo.purpose), photo.storageKey);
+    } catch {
+      this.logger.warn(`Falha ao limpar arquivo do Storage: ${photo.storageKey}`);
+    }
   }
 
   private requireStorage() {
@@ -252,6 +271,7 @@ export class SellerListingsService {
     });
     if (!photo) throw new NotFoundException('Foto não encontrada');
     await this.prisma.listingPhoto.delete({ where: { id: photoId } });
+    await this.cleanupPhoto(photo);
     return this.mine(userId, id);
   }
 

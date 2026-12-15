@@ -70,7 +70,8 @@ Autenticação: envie `Authorization: Bearer <accessToken>`.
 - Selo `verifiedOriginal` só quando o admin aprova **e** há comprovante (chave de nota ou papéis declarados).
 - A vitrine só mostra anúncios ativos, com estoque, de loja aprovada. Série, chave da nota e fotos de prova nunca saem em rotas públicas. CPF do vendedor é mascarado; CNPJ aparece inteiro.
 - Para enviar anúncio a loja precisa ter telefone e endereço completos. Na vitrine, loja com CNPJ mostra telefone e endereço; com CPF mostra só cidade e UF.
-- Valores em centavos. Upload do arquivo é direto ao Supabase Storage (URL assinada, a fazer); a API só registra a chave.
+- Valores em centavos. O upload é direto ao Supabase Storage por URL assinada. A API verifica e registra o arquivo.
+- Ao excluir uma foto ou um anúncio, a API tenta remover os arquivos registrados após a exclusão no banco. Falhas de limpeza são registradas nos logs e exigem limpeza posterior. Uploads nunca registrados também podem ficar órfãos.
 
 ### Carrinho e pedidos
 - Estados: `PENDING_PAYMENT` → `PAID` → `SHIPPED` → `DELIVERED`; `PENDING_PAYMENT` → `CANCELLED` (cliente ou expiração).
@@ -86,4 +87,4 @@ Autenticação: envie `Authorization: Bearer <accessToken>`.
 
 ## Próximos passos
 
-Catálogo (relógios e pulseiras com aprovação de anúncios), sacola, pedidos e pagamentos com Asaas. Veja `docs/superpowers/`.
+Integrar o frontend AUREL com a API e validar o fluxo de fotos no Supabase real. A integração com Asaas permanece adiada. Veja `docs/superpowers/`.

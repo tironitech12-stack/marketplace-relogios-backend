@@ -114,6 +114,32 @@ describe('Upload e leitura de fotos (e2e)', () => {
     expect((await register(`${id}/a.jpg`)).status).toBe(409);
   });
 
+  it('remove o arquivo do bucket ao excluir uma foto', async () => {
+    await register(`${id}/prova.jpg`, 'PROOF');
+    const photo = t.prisma.photos.find((p: any) => p.storageKey === `${id}/prova.jpg`);
+    const res = await t.http().delete(`/seller/listings/${id}/photos/${photo!.id}`).set(s.headers);
+    expect(res.status).toBe(200);
+    expect(t.storage.removed).toEqual([`priv/${id}/prova.jpg`]);
+    expect(t.prisma.photos).toHaveLength(0);
+  });
+
+  it('remove arquivos públicos e privados ao excluir o anúncio', async () => {
+    await register(`${id}/pub.jpg`, 'PUBLIC');
+    await register(`${id}/prova.jpg`, 'PROOF');
+    const res = await t.http().delete(`/seller/listings/${id}`).set(s.headers);
+    expect(res.status).toBe(200);
+    expect(t.storage.removed).toEqual([`pub/${id}/pub.jpg`, `priv/${id}/prova.jpg`]);
+  });
+
+  it('preserva a exclusão no banco quando a limpeza do Storage falha', async () => {
+    await register(`${id}/pub.jpg`);
+    const photo = t.prisma.photos.find((p: any) => p.storageKey === `${id}/pub.jpg`);
+    jest.spyOn(t.storage, 'remove').mockRejectedValueOnce(new Error('indisponível'));
+    const res = await t.http().delete(`/seller/listings/${id}/photos/${photo!.id}`).set(s.headers);
+    expect(res.status).toBe(200);
+    expect(t.prisma.photos).toHaveLength(0);
+  });
+
   it('vendedor e admin recebem URL pública (públicas) e assinada de 60 s (prova)', async () => {
     await register(`${id}/pub.jpg`, 'PUBLIC');
     await register(`${id}/prova.jpg`, 'PROOF');
