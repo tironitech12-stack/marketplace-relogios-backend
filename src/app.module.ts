@@ -7,6 +7,7 @@ import { CartModule } from './cart/cart.module';
 import { ListingsModule } from './listings/listings.module';
 import { SellersModule } from './sellers/sellers.module';
 import { OrdersModule } from './orders/orders.module';
+import { StorageModule } from './storage/storage.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { HealthController } from './health/health.controller';
 
@@ -19,6 +20,7 @@ import { HealthController } from './health/health.controller';
       ignoreEnvFile: process.env.NODE_ENV === 'test',
     }),
     PrismaModule,
+    StorageModule,
     AuthModule,
     SellersModule,
     AdminModule,

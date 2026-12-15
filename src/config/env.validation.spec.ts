@@ -36,4 +36,12 @@ describe('validateEnv', () => {
       /COMMISSION_BPS/,
     );
   });
+
+  it('Storage é opcional e tem buckets padrão', () => {
+    const env = validateEnv(base);
+    expect(env.SUPABASE_URL).toBe('');
+    expect(env.SUPABASE_SERVICE_ROLE_KEY).toBe('');
+    expect(env.STORAGE_PUBLIC_BUCKET).toBe('listing-public');
+    expect(env.STORAGE_PROOF_BUCKET).toBe('listing-proof');
+  });
 });

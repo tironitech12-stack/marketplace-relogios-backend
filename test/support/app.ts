@@ -12,6 +12,51 @@ process.env.JWT_SECRET = 'segredo-de-teste-123456';
 import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/app.setup';
 import { PrismaService } from '../../src/prisma/prisma.service';
+import {
+  ObjectInfo,
+  PhotoPurpose,
+  StorageService,
+} from '../../src/storage/storage.service';
+
+/** Storage em memória: por padrão qualquer arquivo "existe" (JPEG de 1 KB), salvo exceções configuradas. */
+export class FakeStorage extends StorageService {
+  configured = true;
+  missing = new Set<string>();
+  info = new Map<string, ObjectInfo>();
+  removed: string[] = [];
+  isConfigured() {
+    return this.configured;
+  }
+  bucketFor(p: PhotoPurpose) {
+    return p === 'PUBLIC' ? 'pub' : 'priv';
+  }
+  createUploadTicket(bucket: string, path: string) {
+    return Promise.resolve({
+      uploadUrl: `https://fake.storage/upload/${bucket}/${path}`,
+      token: `tk-${path}`,
+      expiresInSeconds: 7200,
+    });
+  }
+  getObjectInfo(bucket: string, path: string) {
+    const k = `${bucket}/${path}`;
+    if (this.missing.has(k)) return Promise.resolve(null);
+    return Promise.resolve(
+      this.info.get(k) ?? { size: 1000, contentType: 'image/jpeg' },
+    );
+  }
+  remove(bucket: string, path: string) {
+    this.removed.push(`${bucket}/${path}`);
+    return Promise.resolve();
+  }
+  publicUrl(bucket: string, path: string) {
+    return `https://fake.storage/public/${bucket}/${path}`;
+  }
+  signedReadUrl(bucket: string, path: string, ttl: number) {
+    return Promise.resolve(
+      `https://fake.storage/signed/${bucket}/${path}?ttl=${ttl}`,
+    );
+  }
+}
 
 export const CONTACT = {
   phone: '11987654321',
@@ -26,9 +71,12 @@ export const CONTACT = {
 
 export async function createTestApp() {
   const prisma = createFakePrisma();
+  const storage = new FakeStorage();
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(PrismaService)
     .useValue(prisma)
+    .overrideProvider(StorageService)
+    .useValue(storage)
     .compile();
   const app: INestApplication = moduleRef.createNestApplication();
   configureApp(app);
@@ -128,6 +176,7 @@ export async function createTestApp() {
   return {
     app,
     prisma: prisma as any,
+    storage,
     http,
     auth,
     addSeller,

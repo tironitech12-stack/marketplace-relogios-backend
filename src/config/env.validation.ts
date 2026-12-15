@@ -30,6 +30,20 @@ export class EnvVars {
   @IsInt()
   PORT: number = 3000;
 
+  @IsOptional()
+  @IsString()
+  SUPABASE_URL: string = '';
+
+  @IsOptional()
+  @IsString()
+  SUPABASE_SERVICE_ROLE_KEY: string = '';
+
+  @IsString()
+  STORAGE_PUBLIC_BUCKET: string = 'listing-public';
+
+  @IsString()
+  STORAGE_PROOF_BUCKET: string = 'listing-proof';
+
   /** Comissão da plataforma em pontos-base (1200 = 12%). */
   @IsInt()
   @Min(0)

@@ -18,6 +18,12 @@ Em produção use `npx prisma migrate deploy` e coloque a API atrás de um proxy
 
 Nunca envie o `.env` para o GitHub (já está no `.gitignore`).
 
+## Fotos (Supabase Storage)
+
+1. No `.env` **local** (nunca no chat nem no Git), preencha `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` (Supabase → Project Settings → API).
+2. Rode `npm run storage:setup`: cria o bucket público `listing-public` (vitrine) e o privado `listing-proof` (provas de originalidade). Pode rodar mais de uma vez.
+3. Sem essas variáveis a API sobe normalmente, mas as rotas de foto respondem 503.
+
 ## Rotas
 
 | Método | Rota | Quem acessa | O que faz |
@@ -35,7 +41,8 @@ Nunca envie o `.env` para o GitHub (já está no `.gitignore`).
 | GET | `/listings/:slug` | público | Detalhe do anúncio ativo (com loja e preço total) |
 | POST/GET | `/seller/listings` | vendedor aprovado | Cria / lista os próprios anúncios |
 | GET/PATCH/DELETE | `/seller/listings/:id` | vendedor aprovado | Vê, edita (volta a rascunho) ou exclui (só rascunho/rejeitado) |
-| POST/DELETE | `/seller/listings/:id/photos[/:photoId]` | vendedor aprovado | Registra / remove foto (`storageKey` dentro de `<id>/`, `purpose` `PUBLIC` ou `PROOF`) |
+| POST | `/seller/listings/:id/photos/upload-url` | vendedor aprovado | Pede um link de envio direto ao Storage: `{ purpose: PUBLIC\|PROOF, contentType: image/jpeg\|png\|webp }`. Devolve `storageKey`, `uploadUrl`, `token`, `maxBytes` (5 MB). O navegador envia o arquivo para `uploadUrl` |
+| POST/DELETE | `/seller/listings/:id/photos[/:photoId]` | vendedor aprovado | Registra (depois do envio) / remove foto: `{ storageKey, purpose }`. A API confere se o arquivo existe, é JPEG/PNG/WebP e tem até 5 MB. Toda foto volta com `url` (pública, ou assinada por 60 s para prova, só para o dono e o admin) |
 | POST | `/seller/listings/:id/submit` | vendedor aprovado | Envia para análise (devolve a lista de pendências se faltar algo) |
 | GET | `/admin/listings?status=` | admin | Fila de anúncios (padrão `IN_REVIEW`) |
 | GET | `/admin/listings/:id` | admin | Detalhe com série, chave da nota, fotos de prova e histórico |

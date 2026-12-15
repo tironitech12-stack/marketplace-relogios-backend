@@ -1,3 +1,4 @@
+import { PhotoUrlInterceptor } from '../storage/photo-url.interceptor';
 import {
   Body,
   Controller,
@@ -8,6 +9,7 @@ import {
   Query,
   Req,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AuthUser } from '../auth/jwt.strategy';
@@ -19,6 +21,7 @@ import { ListAdminListingsQueryDto, ReasonDto } from './dto/admin-listing.dto';
 @Controller('admin/listings')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('ADMIN')
+@UseInterceptors(PhotoUrlInterceptor)
 export class AdminListingsController {
   constructor(private readonly listings: AdminListingsService) {}
 

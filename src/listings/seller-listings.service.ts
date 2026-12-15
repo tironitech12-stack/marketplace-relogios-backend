@@ -3,13 +3,20 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
-import { randomBytes } from 'crypto';
+import { randomBytes, randomUUID } from 'crypto';
+import {
+  ALLOWED_IMAGE_TYPES,
+  MAX_PHOTO_BYTES,
+  StorageService,
+} from '../storage/storage.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   AddPhotoDto,
   CreateListingDto,
   UpdateListingDto,
+  UploadUrlDto,
 } from './dto/listing.dto';
 import { isValidNfeKey, normalizeNfeKey } from './rules/nfe-key';
 import { makeSlug } from './rules/slug';
@@ -34,7 +41,10 @@ const cleanText = (raw: string | null | undefined) =>
 
 @Injectable()
 export class SellerListingsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly storage: StorageService,
+  ) {}
 
   private async sellerId(userId: string) {
     const p = await this.prisma.sellerProfile.findUnique({ where: { userId } });
@@ -144,12 +154,55 @@ export class SellerListingsService {
     return { deleted: true };
   }
 
-  async addPhoto(userId: string, id: string, dto: AddPhotoDto) {
+  private requireStorage() {
+    if (!this.storage.isConfigured())
+      throw new ServiceUnavailableException(
+        'O armazenamento de fotos ainda não está configurado',
+      );
+  }
+
+  private async assertPhotoSlot(
+    userId: string,
+    id: string,
+    purpose: 'PUBLIC' | 'PROOF',
+  ) {
     const l = await this.mine(userId, id);
     if (!['DRAFT', 'REJECTED'].includes(l.status))
       throw new ConflictException(
         'Edite o anúncio (volta para rascunho) antes de alterar as fotos',
       );
+    const count = await this.prisma.listingPhoto.count({
+      where: { listingId: id, purpose },
+    });
+    const max = purpose === 'PUBLIC' ? MAX_PUBLIC_PHOTOS : MAX_PROOF_PHOTOS;
+    if (count >= max)
+      throw new BadRequestException(`Limite de ${max} fotos atingido`);
+    return count;
+  }
+
+  async createUploadUrl(userId: string, id: string, dto: UploadUrlDto) {
+    this.requireStorage();
+    await this.assertPhotoSlot(userId, id, dto.purpose);
+    const ext = {
+      'image/jpeg': 'jpg',
+      'image/png': 'png',
+      'image/webp': 'webp',
+    }[dto.contentType];
+    const storageKey = `${id}/${randomUUID()}.${ext}`;
+    const bucket = this.storage.bucketFor(dto.purpose);
+    const ticket = await this.storage.createUploadTicket(bucket, storageKey);
+    return {
+      storageKey,
+      bucket,
+      contentType: dto.contentType,
+      maxBytes: MAX_PHOTO_BYTES,
+      ...ticket,
+    };
+  }
+
+  async addPhoto(userId: string, id: string, dto: AddPhotoDto) {
+    this.requireStorage();
+    const count = await this.assertPhotoSlot(userId, id, dto.purpose);
     if (
       !dto.storageKey.startsWith(`${id}/`) ||
       dto.storageKey.includes('..') ||
@@ -158,12 +211,25 @@ export class SellerListingsService {
       throw new BadRequestException(
         'A chave da foto deve ficar dentro da pasta do anúncio',
       );
-    const count = await this.prisma.listingPhoto.count({
-      where: { listingId: id, purpose: dto.purpose },
+    const dup = await this.prisma.listingPhoto.findFirst({
+      where: { storageKey: dto.storageKey },
     });
-    const max = dto.purpose === 'PUBLIC' ? MAX_PUBLIC_PHOTOS : MAX_PROOF_PHOTOS;
-    if (count >= max)
-      throw new BadRequestException(`Limite de ${max} fotos atingido`);
+    if (dup) throw new ConflictException('Esta foto já foi registrada');
+    const bucket = this.storage.bucketFor(dto.purpose);
+    const info = await this.storage.getObjectInfo(bucket, dto.storageKey);
+    if (!info)
+      throw new BadRequestException(
+        'Arquivo não encontrado: envie a foto antes de registrá-la',
+      );
+    const okType = (ALLOWED_IMAGE_TYPES as readonly string[]).includes(
+      info.contentType,
+    );
+    if (!okType || info.size > MAX_PHOTO_BYTES || info.size <= 0) {
+      await this.storage.remove(bucket, dto.storageKey);
+      throw new BadRequestException(
+        'A foto deve ser JPEG, PNG ou WebP de até 5 MB',
+      );
+    }
     await this.prisma.listingPhoto.create({
       data: {
         listingId: id,

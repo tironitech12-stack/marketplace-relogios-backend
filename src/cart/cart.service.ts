@@ -104,7 +104,15 @@ export class CartService {
         quantity: row.quantity,
         stock: l.stock,
         available,
-        photo: photo?.storageKey ?? null,
+        photos: photo
+          ? [
+              {
+                storageKey: photo.storageKey as string,
+                purpose: 'PUBLIC' as const,
+                position: photo.position as number,
+              },
+            ]
+          : [],
       });
       if (available) {
         g.subtotalCents += l.priceCents * row.quantity;

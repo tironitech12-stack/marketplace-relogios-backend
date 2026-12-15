@@ -143,3 +143,11 @@ export class AddPhotoDto {
   storageKey!: string;
   @IsIn(['PUBLIC', 'PROOF']) purpose!: 'PUBLIC' | 'PROOF';
 }
+
+export class UploadUrlDto {
+  @IsIn(['PUBLIC', 'PROOF']) purpose!: 'PUBLIC' | 'PROOF';
+  @IsIn(['image/jpeg', 'image/png', 'image/webp'], {
+    message: 'Envie uma imagem JPEG, PNG ou WebP',
+  })
+  contentType!: 'image/jpeg' | 'image/png' | 'image/webp';
+}

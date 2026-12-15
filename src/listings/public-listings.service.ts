@@ -65,7 +65,11 @@ function toPublic(l: any) {
     photos: (l.photos as any[])
       .filter((p) => p.purpose === 'PUBLIC')
       .sort((a, b) => a.position - b.position)
-      .map((p) => ({ storageKey: p.storageKey, position: p.position })),
+      .map((p) => ({
+        storageKey: p.storageKey,
+        purpose: 'PUBLIC' as const,
+        position: p.position,
+      })),
     seller: publicSeller(l.seller),
   };
 }

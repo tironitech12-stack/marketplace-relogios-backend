@@ -9,6 +9,7 @@ import {
   Post,
   Req,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AuthUser } from '../auth/jwt.strategy';
@@ -17,9 +18,11 @@ import { RolesGuard } from '../auth/roles.guard';
 import { ApprovedSellerGuard } from '../sellers/approved-seller.guard';
 import {
   AddPhotoDto,
+  UploadUrlDto,
   CreateListingDto,
   UpdateListingDto,
 } from './dto/listing.dto';
+import { PhotoUrlInterceptor } from '../storage/photo-url.interceptor';
 import { SellerListingsService } from './seller-listings.service';
 
 type Req_ = { user: AuthUser };
@@ -27,6 +30,7 @@ type Req_ = { user: AuthUser };
 @Controller('seller/listings')
 @UseGuards(JwtAuthGuard, RolesGuard, ApprovedSellerGuard)
 @Roles('SELLER')
+@UseInterceptors(PhotoUrlInterceptor)
 export class SellerListingsController {
   constructor(private readonly listings: SellerListingsService) {}
 
@@ -57,6 +61,15 @@ export class SellerListingsController {
   @Delete(':id')
   remove(@Req() req: Req_, @Param('id', ParseUUIDPipe) id: string) {
     return this.listings.remove(req.user.id, id);
+  }
+
+  @Post(':id/photos/upload-url')
+  uploadUrl(
+    @Req() req: Req_,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UploadUrlDto,
+  ) {
+    return this.listings.createUploadUrl(req.user.id, id, dto);
   }
 
   @Post(':id/photos')

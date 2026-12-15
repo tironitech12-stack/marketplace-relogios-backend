@@ -1,3 +1,4 @@
+import { PhotoUrlInterceptor } from '../storage/photo-url.interceptor';
 import {
   Body,
   Controller,
@@ -9,6 +10,7 @@ import {
   Post,
   Req,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AuthUser } from '../auth/jwt.strategy';
@@ -22,6 +24,7 @@ type Req_ = { user: AuthUser };
 @Controller('cart')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('CUSTOMER')
+@UseInterceptors(PhotoUrlInterceptor)
 export class CartController {
   constructor(private readonly cart: CartService) {}
 
