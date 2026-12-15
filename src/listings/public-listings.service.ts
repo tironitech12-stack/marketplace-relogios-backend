@@ -24,6 +24,33 @@ export function publicDocument(document: string): string {
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
+/**
+ * CNPJ: telefone e endereço completos (identificação do fornecedor, Decreto 7.962/2013).
+ * CPF: pessoa física não expõe telefone nem endereço — só cidade e UF.
+ */
+function publicSeller(s: any) {
+  const isCnpj = s.document.replace(/\D/g, '').length === 14;
+  const hasAddress = !!(s.city && s.state);
+  return {
+    storeName: s.storeName,
+    document: publicDocument(s.document),
+    phone: isCnpj ? (s.phone ?? null) : null,
+    address: !hasAddress
+      ? null
+      : isCnpj
+        ? {
+            zipCode: s.zipCode,
+            street: s.street,
+            streetNumber: s.streetNumber,
+            complement: s.complement ?? null,
+            district: s.district,
+            city: s.city,
+            state: s.state,
+          }
+        : { city: s.city, state: s.state },
+  };
+}
+
 /** Monta só os campos públicos; série, chave da nota e fotos de prova nunca saem daqui. */
 function toPublic(l: any) {
   return {
@@ -45,10 +72,7 @@ function toPublic(l: any) {
       .filter((p) => p.purpose === 'PUBLIC')
       .sort((a, b) => a.position - b.position)
       .map((p) => ({ storageKey: p.storageKey, position: p.position })),
-    seller: {
-      storeName: l.seller.storeName,
-      document: publicDocument(l.seller.document),
-    },
+    seller: publicSeller(l.seller),
   };
 }
 

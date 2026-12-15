@@ -153,6 +153,16 @@ describe('Vitrine pública (e2e)', () => {
     expect(res.body.seller).toEqual({
       storeName: 'Loja 1',
       document: '12345678000190',
+      phone: '11987654321',
+      address: {
+        zipCode: '01310100',
+        street: 'Avenida Paulista',
+        streetNumber: '1000',
+        complement: 'Sala 12',
+        district: 'Bela Vista',
+        city: 'São Paulo',
+        state: 'SP',
+      },
     });
     expect(res.body.totalCents).toBe(res.body.priceCents + 2000);
     expect(JSON.stringify(res.body)).not.toContain('SEGREDO-SN');
@@ -161,6 +171,10 @@ describe('Vitrine pública (e2e)', () => {
     add({ slug: 'de-pessoa-fisica' }, pf.profileId);
     const r2 = await get('/listings/de-pessoa-fisica');
     expect(r2.body.seller.document).toBe('***.456.789-**');
+    // Pessoa física: sem telefone nem endereço completo, só cidade e UF.
+    expect(r2.body.seller.phone).toBeNull();
+    expect(r2.body.seller.address).toEqual({ city: 'São Paulo', state: 'SP' });
+    expect(JSON.stringify(r2.body)).not.toContain('Avenida Paulista');
   });
 
   it('detalhe de anúncio inativo ou de loja suspensa dá 404', async () => {

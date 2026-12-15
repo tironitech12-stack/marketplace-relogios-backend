@@ -14,6 +14,7 @@ import {
 import { isValidNfeKey, normalizeNfeKey } from './rules/nfe-key';
 import { makeSlug } from './rules/slug';
 import { checkSubmittable } from './rules/submit-rules';
+import { isContactComplete } from '../sellers/contact';
 
 const INCLUDE = { watchSpec: true, strapSpec: true, photos: true } as const;
 const EDITABLE = ['DRAFT', 'REJECTED', 'ACTIVE'];
@@ -185,6 +186,9 @@ export class SellerListingsService {
     const l = await this.mine(userId, id);
     if (!['DRAFT', 'REJECTED'].includes(l.status))
       throw new ConflictException('Este anúncio não pode ser enviado agora');
+    const profile = await this.prisma.sellerProfile.findUnique({
+      where: { userId },
+    });
     const issues = checkSubmittable({
       kind: l.kind,
       condition: l.condition,
@@ -193,6 +197,7 @@ export class SellerListingsService {
       originalityDeclared: l.originalityDeclared,
       proofPhotoCount: l.photos.filter((p) => p.purpose === 'PROOF').length,
       publicPhotoCount: l.photos.filter((p) => p.purpose === 'PUBLIC').length,
+      sellerContactComplete: isContactComplete(profile),
     });
     if (issues.length > 0) throw new BadRequestException(issues);
     return this.prisma.listing.update({

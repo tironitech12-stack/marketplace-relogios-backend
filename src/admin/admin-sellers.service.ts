@@ -25,6 +25,14 @@ export class AdminSellersService {
       status: p.status,
       rejectionReason: p.rejectionReason,
       createdAt: p.createdAt,
+      phone: p.phone,
+      zipCode: p.zipCode,
+      street: p.street,
+      streetNumber: p.streetNumber,
+      complement: p.complement,
+      district: p.district,
+      city: p.city,
+      state: p.state,
       user: { id: p.user.id, name: p.user.name, email: p.user.email },
     }));
   }

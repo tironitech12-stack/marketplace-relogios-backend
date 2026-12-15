@@ -12,6 +12,17 @@ import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/app.setup';
 import { PrismaService } from '../../src/prisma/prisma.service';
 
+export const CONTACT = {
+  phone: '11987654321',
+  zipCode: '01310100',
+  street: 'Avenida Paulista',
+  streetNumber: '1000',
+  complement: 'Sala 12',
+  district: 'Bela Vista',
+  city: 'São Paulo',
+  state: 'SP',
+};
+
 export async function createTestApp() {
   const prisma = createFakePrisma();
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
@@ -29,7 +40,11 @@ export async function createTestApp() {
 
   let n = 0;
   /** Cria usuário vendedor + loja direto no banco falso. */
-  const addSeller = (status = 'APPROVED', document = '12345678000190') => {
+  const addSeller = (
+    status = 'APPROVED',
+    document = '12345678000190',
+    withContact = true,
+  ) => {
     n++;
     const userId = `user-${n}`;
     const profileId = `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -50,6 +65,7 @@ export async function createTestApp() {
       rejectionReason: null,
       reviewedAt: null,
       createdAt: new Date(),
+      ...(withContact ? CONTACT : {}),
     });
     return { userId, profileId, headers: auth(userId, 'SELLER') };
   };

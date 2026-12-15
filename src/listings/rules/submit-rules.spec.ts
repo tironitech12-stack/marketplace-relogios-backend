@@ -20,6 +20,7 @@ const ok: SubmitInput = {
   originalityDeclared: true,
   proofPhotoCount: 3,
   publicPhotoCount: 1,
+  sellerContactComplete: true,
 };
 
 describe('checkSubmittable', () => {
@@ -41,6 +42,11 @@ describe('checkSubmittable', () => {
   it('chave informada porém inválida é pendência mesmo em usado', () => {
     const r = checkSubmittable({ ...ok, invoiceKey: '123' });
     expect(r).toContain('A chave da NF-e informada é inválida');
+  });
+  it('loja sem endereço e telefone completos é pendência', () => {
+    expect(checkSubmittable({ ...ok, sellerContactComplete: false })).toContain(
+      'Complete o endereço e o telefone da sua loja',
+    );
   });
   it('pulseira não exige número de série', () => {
     expect(

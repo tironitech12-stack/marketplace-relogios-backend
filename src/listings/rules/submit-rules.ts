@@ -8,6 +8,8 @@ export type SubmitInput = {
   originalityDeclared: boolean;
   proofPhotoCount: number;
   publicPhotoCount: number;
+  /** Loja com telefone e endereço completos (exigência de identificação do fornecedor). */
+  sellerContactComplete: boolean;
 };
 
 /** Devolve as pendências que impedem o envio à análise; lista vazia = pode enviar. */
@@ -33,6 +35,9 @@ export function checkSubmittable(l: SubmitInput): string[] {
   }
   if (l.publicPhotoCount < 1) {
     issues.push('Envie ao menos 1 foto pública do produto');
+  }
+  if (!l.sellerContactComplete) {
+    issues.push('Complete o endereço e o telefone da sua loja');
   }
   return issues;
 }

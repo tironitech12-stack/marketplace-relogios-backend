@@ -41,6 +41,14 @@ model SellerProfile {
   rejectionReason String?
   reviewedAt      DateTime?
   createdAt       DateTime     @default(now())
+  phone           String?
+  zipCode         String?
+  street          String?
+  streetNumber    String?
+  complement      String?
+  district        String?
+  city            String?
+  state           String?
   listings        Listing[]
 
   @@index([status])

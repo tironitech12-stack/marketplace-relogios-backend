@@ -27,6 +27,7 @@ Nunca envie o `.env` para o GitHub (já está no `.gitignore`).
 | POST | `/auth/login` | público | Devolve `accessToken` (JWT) e o usuário |
 | GET | `/auth/me` | logado | Dados do usuário logado |
 | GET | `/sellers/me` | vendedor | Dados e status da própria loja (`PENDING`, `APPROVED`, `REJECTED`) |
+| PUT | `/sellers/me/contact` | vendedor | Salva telefone e endereço da loja (`phone`, `zipCode`, `street`, `streetNumber`, `complement?`, `district`, `city`, `state`) |
 | GET | `/admin/sellers?status=` | admin | Lista vendedores por status (padrão `PENDING`) |
 | POST | `/admin/sellers/:id/approve` | admin | Aprova o vendedor |
 | POST | `/admin/sellers/:id/reject` | admin | Rejeita o vendedor; corpo `{ "reason": "..." }` |
@@ -53,6 +54,7 @@ Autenticação: envie `Authorization: Bearer <accessToken>`.
 - Para enviar: declaração de originalidade, ≥ 3 fotos de **prova** (privadas) e ≥ 1 foto pública. Relógio exige nº de série; item **novo** exige chave da NF-e de compra (44 dígitos, dígito verificador conferido). Usado pode seguir sem nota.
 - Selo `verifiedOriginal` só quando o admin aprova **e** há comprovante (chave de nota ou papéis declarados).
 - A vitrine só mostra anúncios ativos, com estoque, de loja aprovada. Série, chave da nota e fotos de prova nunca saem em rotas públicas. CPF do vendedor é mascarado; CNPJ aparece inteiro.
+- Para enviar anúncio a loja precisa ter telefone e endereço completos. Na vitrine, loja com CNPJ mostra telefone e endereço; com CPF mostra só cidade e UF.
 - Valores em centavos. Upload do arquivo é direto ao Supabase Storage (URL assinada, a fazer); a API só registra a chave.
 
 ## Testes
