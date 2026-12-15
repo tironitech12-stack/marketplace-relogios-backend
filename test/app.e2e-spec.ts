@@ -7,6 +7,7 @@ process.env.JWT_SECRET = 'segredo-de-teste-123456';
 
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
+import { PrismaService } from '../src/prisma/prisma.service';
 
 describe('Health (e2e)', () => {
   let app: INestApplication;
@@ -14,7 +15,10 @@ describe('Health (e2e)', () => {
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideProvider(PrismaService)
+      .useValue({ $connect: async () => {}, $disconnect: async () => {} })
+      .compile();
     app = moduleRef.createNestApplication();
     configureApp(app);
     await app.init();
