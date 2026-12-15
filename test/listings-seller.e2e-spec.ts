@@ -126,6 +126,36 @@ describe('Anúncios do vendedor (e2e)', () => {
     expect(res.status).toBe(400);
   });
 
+  it('rejeita chave de storage com caracteres fora do padrão', async () => {
+    const s = t.addSeller();
+    const { body } = await criar(s.headers);
+    for (const storageKey of [`${body.id}/foto 1.jpg`, `${body.id}/a\\b.jpg`])
+      expect(
+        (
+          await t
+            .http()
+            .post(`/seller/listings/${body.id}/photos`)
+            .set(s.headers)
+            .send({ storageKey, purpose: 'PUBLIC' })
+        ).status,
+      ).toBe(400);
+  });
+
+  it('vendedor não consegue definir status nem selo (mass assignment)', async () => {
+    const s = t.addSeller();
+    expect((await criar(s.headers, { status: 'ACTIVE' })).status).toBe(400);
+    expect((await criar(s.headers, { verifiedOriginal: true })).status).toBe(
+      400,
+    );
+    const { body } = await criar(s.headers);
+    const res = await t
+      .http()
+      .patch(`/seller/listings/${body.id}`)
+      .set(s.headers)
+      .send({ verifiedOriginal: true, sellerId: 'outro' });
+    expect(res.status).toBe(400);
+  });
+
   it('editar anúncio ativo volta para rascunho e tira o selo', async () => {
     const s = t.addSeller();
     const { body } = await criar(s.headers);

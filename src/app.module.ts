@@ -10,7 +10,12 @@ import { HealthController } from './health/health.controller';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
+    ConfigModule.forRoot({
+      isGlobal: true,
+      validate: validateEnv,
+      // Nos testes (NODE_ENV=test, definido pelo Jest) o .env local não pode interferir.
+      ignoreEnvFile: process.env.NODE_ENV === 'test',
+    }),
     PrismaModule,
     AuthModule,
     SellersModule,

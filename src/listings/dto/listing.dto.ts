@@ -9,6 +9,7 @@ import {
   IsObject,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -136,6 +137,9 @@ export class AddPhotoDto {
   @IsString()
   @MinLength(5)
   @MaxLength(200)
+  @Matches(/^[A-Za-z0-9._\-/]+$/, {
+    message: 'A chave da foto tem caracteres inválidos',
+  })
   storageKey!: string;
   @IsIn(['PUBLIC', 'PROOF']) purpose!: 'PUBLIC' | 'PROOF';
 }
