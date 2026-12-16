@@ -26,6 +26,8 @@ function toSellerOrder(o: any) {
       quantity: i.quantity,
     })),
     subtotalCents: o.subtotalCents,
+    couponCode: o.couponCode ?? null,
+    discountCents: o.discountCents ?? 0,
     shippingCents: o.shippingCents,
     totalCents: o.totalCents,
     commissionBps: o.commissionBps,

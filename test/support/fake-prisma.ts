@@ -15,6 +15,7 @@ export function createFakePrisma() {
   const carts: Row[] = [];
   const orders: Row[] = [];
   const orderItems: Row[] = [];
+  const coupons: Row[] = [];
   const allStores = () => [
     users,
     profiles,
@@ -26,6 +27,7 @@ export function createFakePrisma() {
     carts,
     orders,
     orderItems,
+    coupons,
   ];
   /** Aplica `{ decrement }` / `{ increment }` do Prisma ou grava o valor direto. */
   const applyData = (row: Row, data: Row) => {
@@ -80,6 +82,7 @@ export function createFakePrisma() {
           if (!hay.includes(String(cond.contains).toLowerCase())) return false;
         }
         if ('gte' in cond && !(v >= cond.gte)) return false;
+        if ('gt' in cond && !(v > cond.gt)) return false;
         if ('lte' in cond && !(v <= cond.lte)) return false;
         if ('not' in cond && v === cond.not) return false;
         if ('equals' in cond) {
@@ -154,6 +157,7 @@ export function createFakePrisma() {
     carts,
     orders,
     orderItems,
+    coupons,
     watchSpecs,
     photos,
     reviewLogs,
@@ -429,6 +433,26 @@ export function createFakePrisma() {
       updateMany: async ({ where, data }: any) => {
         const rows = orders.filter((o) => matches(o, where));
         rows.forEach((o) => applyData(o, data));
+        return { count: rows.length };
+      },
+    },
+    coupon: {
+      findMany: async ({ orderBy }: any = {}) => sortRows(coupons, orderBy).map((c) => ({ ...c })),
+      findUnique: async ({ where }: any) => coupons.find((c) => where.code !== undefined ? c.code === where.code : c.id === where.id) ?? null,
+      create: async ({ data }: any) => {
+        const c = { id: randomUUID(), createdAt: new Date(), updatedAt: new Date(), usedCount: 0, active: true, ...data };
+        coupons.push(c);
+        return { ...c };
+      },
+      update: async ({ where, data }: any) => {
+        const c = coupons.find((x) => x.id === where.id);
+        if (!c) throw Object.assign(new Error('Not found'), { code: 'P2025' });
+        applyData(c, data);
+        return { ...c };
+      },
+      updateMany: async ({ where, data }: any) => {
+        const rows = coupons.filter((c) => matches(c, where));
+        rows.forEach((c) => applyData(c, data));
         return { count: rows.length };
       },
     },

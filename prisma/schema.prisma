@@ -196,6 +196,8 @@ model Order {
   commissionBps   Int
   commissionCents Int
   sellerNetCents  Int
+  couponCode      String?
+  discountCents   Int           @default(0)
   recipientName   String
   phone           String
   zipCode         String
@@ -220,6 +222,18 @@ model Order {
   @@index([buyerId])
   @@index([sellerId, status])
   @@index([status, expiresAt])
+}
+
+model Coupon {
+  id         String   @id @default(uuid()) @db.Uuid
+  code       String   @unique
+  percentOff Int
+  expiresAt  DateTime
+  maxUses    Int
+  usedCount  Int      @default(0)
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 }
 
 model OrderItem {

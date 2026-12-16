@@ -10,6 +10,7 @@ import { OrdersModule } from './orders/orders.module';
 import { StorageModule } from './storage/storage.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { HealthController } from './health/health.controller';
+import { CouponsModule } from './coupons/coupons.module';
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { HealthController } from './health/health.controller';
     ListingsModule,
     CartModule,
     OrdersModule,
+    CouponsModule,
   ],
   controllers: [HealthController],
 })

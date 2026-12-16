@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsString, MaxLength, MinLength } from 'class-validator';
+import { IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 import { AddressWithPhoneDto, trim } from '../../common/address.dto';
 
 /** Entrega: nome de quem recebe, telefone e endereço. */
@@ -9,4 +9,10 @@ export class CheckoutDto extends AddressWithPhoneDto {
   @MinLength(2)
   @MaxLength(120)
   recipientName!: string;
+
+  @Transform(({ value }: { value: unknown }) => typeof value === 'string' ? value.trim().toUpperCase() : value)
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Z0-9_-]{3,32}$/)
+  couponCode?: string;
 }

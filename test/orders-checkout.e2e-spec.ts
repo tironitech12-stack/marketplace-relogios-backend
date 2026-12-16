@@ -103,6 +103,21 @@ describe('Checkout e reserva de estoque (e2e)', () => {
     );
   });
 
+  it('aplica cupom percentual, respeita limite e devolve uso ao cancelar pedido pendente', async () => {
+    const a = t.addListing(lojaA.profileId, { priceCents: 10000, shippingCents: 1000, stock: 2 });
+    await t.prisma.coupon.create({ data: { code: 'AUREL10', percentOff: 10, maxUses: 1, expiresAt: new Date(Date.now() + 86_400_000) } });
+    await addCart(a);
+    const first = await checkout(cli.headers, { ...endereco, couponCode: 'aurel10' });
+    expect(first.status).toBe(201);
+    expect(first.body.orders[0]).toMatchObject({ couponCode: 'AUREL10', discountCents: 1000, totalCents: 10000, commissionCents: 1080 });
+    expect(t.prisma.coupons[0].usedCount).toBe(1);
+    await addCart(a);
+    expect((await checkout(cli.headers, { ...endereco, couponCode: 'AUREL10' })).status).toBe(400);
+    expect(stock(a)).toBe(1);
+    await t.http().post(`/orders/${first.body.orders[0].id}/cancel`).set(cli.headers).expect(201);
+    expect(t.prisma.coupons[0].usedCount).toBe(0);
+  });
+
   it('item indisponível: 409, nada é baixado e o carrinho fica intacto (tudo ou nada)', async () => {
     const a = t.addListing(lojaA.profileId, { stock: 2 });
     const b = t.addListing(lojaB.profileId, { stock: 2 });

@@ -31,6 +31,8 @@ export function toCustomerOrder(o: any) {
       quantity: i.quantity,
     })),
     subtotalCents: o.subtotalCents,
+    couponCode: o.couponCode ?? null,
+    discountCents: o.discountCents ?? 0,
     shippingCents: o.shippingCents,
     totalCents: o.totalCents,
     commissionBps: o.commissionBps,
@@ -103,6 +105,19 @@ export class OrdersService {
         bySeller.set(l.sellerId, list);
       }
 
+      let coupon: { code: string; percentOff: number } | null = null;
+      if (dto.couponCode) {
+        const found = await tx.coupon.findUnique({ where: { code: dto.couponCode } });
+        if (!found || !found.active || found.expiresAt <= now)
+          throw new BadRequestException('Cupom inválido ou vencido');
+        const { count } = await tx.coupon.updateMany({
+          where: { id: found.id, active: true, expiresAt: { gt: now }, usedCount: { lte: found.maxUses - bySeller.size } },
+          data: { usedCount: { increment: bySeller.size } },
+        });
+        if (count === 0) throw new BadRequestException('Cupom esgotado');
+        coupon = { code: found.code, percentOff: found.percentOff };
+      }
+
       const orders: any[] = [];
       for (const [sellerId, lines] of bySeller) {
         const subtotal = lines.reduce(
@@ -110,14 +125,18 @@ export class OrdersService {
           0,
         );
         const shipping = lines.reduce((n, r) => n + r.listing.shippingCents, 0);
-        const total = subtotal + shipping;
-        const commission = Math.floor((subtotal * bps) / 10_000);
+        const discount = coupon ? Math.floor((subtotal * coupon.percentOff) / 100) : 0;
+        const discountedSubtotal = subtotal - discount;
+        const total = discountedSubtotal + shipping;
+        const commission = Math.floor((discountedSubtotal * bps) / 10_000);
         orders.push(
           await tx.order.create({
             data: {
               buyerId: userId,
               sellerId,
               subtotalCents: subtotal,
+              couponCode: coupon?.code ?? null,
+              discountCents: discount,
               shippingCents: shipping,
               totalCents: total,
               commissionBps: bps,
@@ -251,6 +270,8 @@ export class OrdersService {
           where: { id: it.listingId },
           data: { stock: { increment: it.quantity } },
         });
+      if (o.couponCode)
+        await tx.coupon.updateMany({ where: { code: o.couponCode, usedCount: { gte: 1 } }, data: { usedCount: { decrement: 1 } } });
       return true;
     });
   }
