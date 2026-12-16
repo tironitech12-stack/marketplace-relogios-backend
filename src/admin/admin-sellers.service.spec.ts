@@ -78,6 +78,20 @@ describe('AdminSellersService', () => {
     });
   });
 
+  it('suspende uma loja ativa e permite reativá-la', async () => {
+    const { prisma, service } = setup();
+    await service.suspend('p2', 'Problema no cadastro');
+    expect(prisma.profiles[1]).toMatchObject({ status: 'SUSPENDED', rejectionReason: 'Problema no cadastro' });
+    await service.reinstate('p2');
+    expect(prisma.profiles[1]).toMatchObject({ status: 'APPROVED', rejectionReason: null });
+  });
+
+  it('não suspende loja pendente ou sem motivo', async () => {
+    const { service } = setup();
+    await expect(service.suspend('p1', 'Motivo')).rejects.toBeInstanceOf(ConflictException);
+    await expect(service.suspend('p2', ' ')).rejects.toBeInstanceOf(BadRequestException);
+  });
+
   it('rejeita guardando o motivo sem espaços nas pontas', async () => {
     const { prisma, service } = setup();
     await service.reject('p1', '  Vende roupas  ');

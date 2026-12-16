@@ -26,6 +26,11 @@ export class AdminSellersController {
     return this.sellers.list(query.status);
   }
 
+  @Get('all')
+  listAll() {
+    return this.sellers.listAll();
+  }
+
   @Post(':id/approve')
   approve(@Param('id', ParseUUIDPipe) id: string) {
     return this.sellers.approve(id);
@@ -34,5 +39,15 @@ export class AdminSellersController {
   @Post(':id/reject')
   reject(@Param('id', ParseUUIDPipe) id: string, @Body() dto: RejectSellerDto) {
     return this.sellers.reject(id, dto.reason);
+  }
+
+  @Post(':id/suspend')
+  suspend(@Param('id', ParseUUIDPipe) id: string, @Body() dto: RejectSellerDto) {
+    return this.sellers.suspend(id, dto.reason);
+  }
+
+  @Post(':id/reinstate')
+  reinstate(@Param('id', ParseUUIDPipe) id: string) {
+    return this.sellers.reinstate(id);
   }
 }

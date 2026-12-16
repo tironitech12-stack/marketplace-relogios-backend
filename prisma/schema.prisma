@@ -18,6 +18,7 @@ enum SellerStatus {
   PENDING
   APPROVED
   REJECTED
+  SUSPENDED
 }
 
 model User {

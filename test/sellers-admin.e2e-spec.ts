@@ -138,6 +138,21 @@ describe('Vendedores e aprovação do admin (e2e)', () => {
       .expect(409);
   });
 
+  it('admin suspende e reativa uma loja, e o vendedor vê o status atualizado', async () => {
+    const { token, profileId } = await cadastrarVendedor();
+    const admin = auth('admin-1', 'ADMIN');
+    await http().post(`/admin/sellers/${profileId}/approve`).set(admin).expect(201);
+    await http().post(`/admin/sellers/${profileId}/suspend`).set(admin).send({ reason: 'Revisão cadastral' }).expect(201);
+    const mine = await http().get('/sellers/me').set('Authorization', `Bearer ${token}`).expect(200);
+    expect(mine.body.status).toBe('SUSPENDED');
+    expect(mine.body.rejectionReason).toBe('Revisão cadastral');
+    const suspended = await http().get('/admin/sellers?status=SUSPENDED').set(admin).expect(200);
+    expect(suspended.body).toHaveLength(1);
+    await http().post(`/admin/sellers/${profileId}/reinstate`).set(admin).expect(201);
+    const restored = await http().get('/sellers/me').set('Authorization', `Bearer ${token}`).expect(200);
+    expect(restored.body.status).toBe('APPROVED');
+  });
+
   it('admin rejeita com motivo e o vendedor vê o motivo', async () => {
     const { token, profileId } = await cadastrarVendedor();
     const admin = auth('admin-1', 'ADMIN');

@@ -18,7 +18,7 @@ export class ApprovedSellerGuard implements CanActivate {
       where: { userId: user.id },
     });
     if (profile?.status !== 'APPROVED') {
-      throw new ForbiddenException('Sua loja ainda não foi aprovada');
+      throw new ForbiddenException(profile?.status === 'SUSPENDED' ? 'Sua loja está suspensa' : 'Sua loja ainda não foi aprovada');
     }
     return true;
   }
