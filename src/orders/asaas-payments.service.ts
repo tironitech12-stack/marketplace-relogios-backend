@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import {
   BadGatewayException, BadRequestException, ConflictException, ForbiddenException,
-  Injectable, NotFoundException, ServiceUnavailableException,
+  HttpException, Injectable, NotFoundException, ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
@@ -104,6 +104,18 @@ export class AsaasPaymentsService {
     if (existing) {
       if (existing.status === 'READY' && existing.invoiceUrl)
         return { invoiceUrl: existing.invoiceUrl, paymentSessionId: existing.id };
+      if (existing.status === 'CANCELLED')
+        throw new ConflictException({ code: 'CHECKOUT_RETRY', message: 'A tentativa anterior foi encerrada. Clique novamente para continuar.' });
+      if (existing.status === 'REVIEW' && !existing.asaasPaymentId && !existing.asaasCheckoutId && existing.amountCents === 0) {
+        const orderCount = await this.prisma.order.count({ where: { paymentSessionId: existing.id } });
+        if (orderCount === 0) {
+          await this.prisma.paymentSession.updateMany({
+            where: { id: existing.id, status: 'REVIEW', asaasPaymentId: null, asaasCheckoutId: null },
+            data: { status: 'CANCELLED' },
+          });
+          throw new ConflictException({ code: 'CHECKOUT_RETRY', message: 'A tentativa anterior não criou pedido nem cobrança. Clique novamente para continuar.' });
+        }
+      }
       if (existing.status === 'REVIEW' && existing.method !== 'CREDIT_CARD' && !existing.asaasPaymentId &&
         Date.now() - existing.createdAt.getTime() > 2 * 60_000) {
         const found = await this.api<AsaasPaymentList>(`/payments?externalReference=${encodeURIComponent(existing.id)}&limit=2`);
@@ -118,6 +130,14 @@ export class AsaasPaymentsService {
       }
       throw new ConflictException('Esta tentativa de compra já está em processamento. Confira seus pedidos antes de tentar novamente.');
     }
+    const activePix = await this.prisma.paymentSession.findFirst({
+      where: { buyerId: userId, method: 'PIX', status: 'READY', asaasPaymentId: { not: null },
+        orders: { some: { status: 'PENDING_PAYMENT' } } },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (activePix)
+      throw new ConflictException({ code: 'ACTIVE_PIX', paymentSessionId: activePix.id,
+        message: 'Você já tem um Pix aguardando pagamento. Confira ou cancele essa cobrança antes de escolher outra forma de pagamento.' });
     const cart = await this.prisma.cartItem.findMany({
       where: { userId }, include: { listing: true },
     });
@@ -184,6 +204,15 @@ export class AsaasPaymentsService {
       });
       return { invoiceUrl: payment.invoiceUrl, paymentSessionId: session.id };
     } catch (error) {
+      const orderCount = await this.prisma.order.count({ where: { paymentSessionId: session.id } });
+      if (orderCount === 0) {
+        await this.prisma.paymentSession.updateMany({
+          where: { id: session.id, status: 'CREATING', asaasCheckoutId: null, asaasPaymentId: null },
+          data: { status: 'CANCELLED' },
+        });
+        const message = error instanceof HttpException ? error.message : 'Não foi possível preparar o pedido. Tente novamente.';
+        throw new ConflictException({ code: 'CHECKOUT_RETRY', message });
+      }
       if (dto.method === 'CREDIT_CARD' && error instanceof BadGatewayException &&
         error.message.startsWith('Asaas recusou criação do checkout de cartão:')) {
         await this.orders.cancelPaymentSessionOrders(session.id, 'Checkout de cartão recusado pelo Asaas');

@@ -82,9 +82,33 @@ describe('AsaasPaymentsService', () => {
     } finally { global.fetch = originalFetch; }
   });
 
+  it('libera tentativa sem pedido nem cobrança imediatamente', async () => {
+    const prisma = {
+      paymentSession: { findUnique: jest.fn().mockResolvedValue({ id: 'session', status: 'REVIEW', amountCents: 0, asaasPaymentId: null, asaasCheckoutId: null }), updateMany: jest.fn() },
+      order: { count: jest.fn().mockResolvedValue(0) },
+    };
+    const configured = { get: (key: string) => key === 'ASAAS_API_KEY' ? 'test-key' : 'test-token' };
+    const payments = new AsaasPaymentsService(prisma as never, configured as never, {} as never);
+    await expect(payments.checkout('buyer', { requestKey: 'key' } as never))
+      .rejects.toMatchObject({ response: { code: 'CHECKOUT_RETRY' } });
+    expect(prisma.paymentSession.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { status: 'CANCELLED' } }));
+  });
+
+  it('mostra o Pix anterior antes de criar outra tentativa de cartão', async () => {
+    const prisma = { paymentSession: {
+      findUnique: jest.fn().mockResolvedValue(null),
+      findFirst: jest.fn().mockResolvedValue({ id: 'pix-session' }), create: jest.fn(),
+    } };
+    const configured = { get: (key: string) => key === 'ASAAS_API_KEY' ? 'test-key' : 'test-token' };
+    const payments = new AsaasPaymentsService(prisma as never, configured as never, {} as never);
+    await expect(payments.checkout('buyer', { requestKey: 'key', method: 'CREDIT_CARD' } as never))
+      .rejects.toMatchObject({ response: { code: 'ACTIVE_PIX', paymentSessionId: 'pix-session' } });
+    expect(prisma.paymentSession.create).not.toHaveBeenCalled();
+  });
+
   it('recusa valores abaixo do mínimo antes de criar sessão ou pedido', async () => {
     const prisma = {
-      paymentSession: { findUnique: jest.fn().mockResolvedValue(null), create: jest.fn() },
+      paymentSession: { findUnique: jest.fn().mockResolvedValue(null), findFirst: jest.fn().mockResolvedValue(null), create: jest.fn() },
       cartItem: { findMany: jest.fn().mockResolvedValue([{ quantity: 1, listing: { priceCents: 100, shippingCents: 0 } }]) },
     };
     const configured = { get: (key: string) => key === 'ASAAS_API_KEY' ? 'test-key' : 'test-token' };
@@ -100,6 +124,7 @@ describe('AsaasPaymentsService', () => {
     const prisma = {
       paymentSession: {
         findUnique: jest.fn().mockResolvedValue(null),
+        findFirst: jest.fn().mockResolvedValue(null),
         create: jest.fn().mockResolvedValue({ id: 'session' }),
         update: jest.fn(), updateMany: jest.fn(),
       },
@@ -142,7 +167,8 @@ describe('AsaasPaymentsService', () => {
 
   it('libera o pedido quando o Asaas rejeita definitivamente o checkout de cartão', async () => {
     const prisma = {
-      paymentSession: { findUnique: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({ id: 'session' }), update: jest.fn(), updateMany: jest.fn() },
+      paymentSession: { findUnique: jest.fn().mockResolvedValue(null), findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({ id: 'session' }), update: jest.fn(), updateMany: jest.fn() },
+      order: { count: jest.fn().mockResolvedValue(1) },
       cartItem: { findMany: jest.fn().mockResolvedValue([{ quantity: 1, listing: { priceCents: 1000, shippingCents: 0 } }]) },
       user: { findUniqueOrThrow: jest.fn().mockResolvedValue({ name: 'Buyer', email: 'buyer@example.com' }) },
     };
