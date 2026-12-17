@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, ParseUUIDPipe, Post, Req, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
@@ -18,6 +18,20 @@ export class AsaasPaymentsController {
   @Roles('CUSTOMER')
   checkout(@Req() req: { user: AuthUser }, @Body() dto: PaymentCheckoutDto) {
     return this.payments.checkout(req.user.id, dto);
+  }
+
+  @Get('sessions/:id/pix')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('CUSTOMER')
+  pix(@Req() req: { user: AuthUser }, @Param('id', ParseUUIDPipe) id: string) {
+    return this.payments.pixCode(req.user.id, id);
+  }
+
+  @Get('sessions/:id/status')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('CUSTOMER')
+  status(@Req() req: { user: AuthUser }, @Param('id', ParseUUIDPipe) id: string) {
+    return this.payments.sessionStatus(req.user.id, id);
   }
 
   @Post('webhooks/asaas')

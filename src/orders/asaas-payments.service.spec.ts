@@ -1,4 +1,4 @@
-import { ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { AsaasPaymentsService } from './asaas-payments.service';
 
 describe('AsaasPaymentsService', () => {
@@ -13,5 +13,14 @@ describe('AsaasPaymentsService', () => {
   it('rejeita webhook sem token configurado', async () => {
     await expect(service.webhook('qualquer', { id: 'evt', event: 'PAYMENT_RECEIVED', payment: { id: 'pay' } }))
       .rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('só entrega o Pix ao dono de uma cobrança Pix pronta', async () => {
+    const prisma = { paymentSession: { findFirst: jest.fn().mockResolvedValue(null) } };
+    const payments = new AsaasPaymentsService(prisma as never, config as never, {} as never);
+    await expect(payments.pixCode('other', 'session')).rejects.toBeInstanceOf(NotFoundException);
+    prisma.paymentSession.findFirst.mockResolvedValueOnce({ method: 'CREDIT_CARD', status: 'READY', asaasPaymentId: 'pay_123' });
+    await expect(payments.pixCode('buyer', 'session')).rejects.toBeInstanceOf(ConflictException);
+    expect(prisma.paymentSession.findFirst).toHaveBeenCalledWith({ where: { id: 'session', buyerId: 'buyer' } });
   });
 });

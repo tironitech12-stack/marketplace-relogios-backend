@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import {
   BadGatewayException, ConflictException, ForbiddenException,
-  Injectable, ServiceUnavailableException,
+  Injectable, NotFoundException, ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
@@ -15,6 +15,7 @@ type AsaasPayment = {
   externalReference?: string; billingType?: string;
 };
 type WebhookEvent = { id?: string; event?: string; payment?: { id?: string } };
+type AsaasPixCode = { encodedImage?: string; payload?: string; expirationDate?: string };
 
 @Injectable()
 export class AsaasPaymentsService {
@@ -30,6 +31,23 @@ export class AsaasPaymentsService {
   }
 
   capabilities() { return { enabled: this.isReady(), methods: ['PIX', 'CREDIT_CARD', 'BOLETO'] }; }
+
+  async pixCode(userId: string, sessionId: string) {
+    const session = await this.prisma.paymentSession.findFirst({ where: { id: sessionId, buyerId: userId } });
+    if (!session) throw new NotFoundException('Cobrança não encontrada');
+    if (session.method !== 'PIX' || !session.asaasPaymentId || !['READY', 'PAID'].includes(session.status))
+      throw new ConflictException('Código Pix ainda não está disponível para esta cobrança');
+    const code = await this.api<AsaasPixCode>(`/payments/${encodeURIComponent(session.asaasPaymentId)}/pixQrCode`);
+    if (!code.payload || !code.encodedImage || !/^[A-Za-z0-9+/=]+$/.test(code.encodedImage) || code.encodedImage.length > 1_000_000)
+      throw new BadGatewayException('Asaas não retornou um QR Code Pix válido');
+    return { encodedImage: code.encodedImage, payload: code.payload, expirationDate: code.expirationDate ?? null, status: session.status, invoiceUrl: session.invoiceUrl };
+  }
+
+  async sessionStatus(userId: string, sessionId: string) {
+    const session = await this.prisma.paymentSession.findFirst({ where: { id: sessionId, buyerId: userId }, select: { status: true, method: true, orders: { select: { id: true, status: true } } } });
+    if (!session) throw new NotFoundException('Cobrança não encontrada');
+    return session;
+  }
 
   private async api<T>(path: string, method = 'GET', body?: object): Promise<T> {
     const key = this.config.get<string>('ASAAS_API_KEY')?.trim();
