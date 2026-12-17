@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import {
-  BadGatewayException, ConflictException, ForbiddenException,
+  BadGatewayException, BadRequestException, ConflictException, ForbiddenException,
   Injectable, NotFoundException, ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -9,6 +9,7 @@ import { PaymentCheckoutDto } from './dto/payment-checkout.dto';
 import { OrdersService } from './orders.service';
 
 const BASE_URL = 'https://api.asaas.com/v3';
+const MIN_ASAAS_PAYMENT_CENTS = 1000;
 type AsaasCustomer = { id?: string };
 type AsaasPayment = {
   id?: string; invoiceUrl?: string; status?: string; value?: number;
@@ -115,6 +116,18 @@ export class AsaasPaymentsService {
         }
       }
       throw new ConflictException('Esta tentativa de compra já está em processamento. Confira seus pedidos antes de tentar novamente.');
+    }
+    const cart = await this.prisma.cartItem.findMany({
+      where: { userId }, include: { listing: true },
+    });
+    if (cart.length) {
+      const subtotal = cart.reduce((sum, item) => sum + item.listing.priceCents * item.quantity, 0);
+      const shipping = cart.reduce((sum, item) => sum + item.listing.shippingCents, 0);
+      const coupon = dto.couponCode ? await this.prisma.coupon.findUnique({ where: { code: dto.couponCode } }) : null;
+      const discount = coupon?.active && coupon.expiresAt > new Date()
+        ? Math.floor(subtotal * coupon.percentOff / 100) : 0;
+      if (subtotal - discount + shipping < MIN_ASAAS_PAYMENT_CENTS)
+        throw new BadRequestException('O Asaas exige um valor mínimo de R$ 10,00 por cobrança. Ajuste o carrinho antes de continuar.');
     }
     const session = await this.prisma.paymentSession.create({
       data: { buyerId: userId, requestKey: dto.requestKey, method: dto.method },

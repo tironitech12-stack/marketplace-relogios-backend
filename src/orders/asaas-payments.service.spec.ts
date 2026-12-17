@@ -1,4 +1,4 @@
-import { BadGatewayException, ConflictException, ForbiddenException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, ConflictException, ForbiddenException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { AsaasPaymentsService } from './asaas-payments.service';
 
 describe('AsaasPaymentsService', () => {
@@ -80,5 +80,19 @@ describe('AsaasPaymentsService', () => {
       expect(orders.cancelPaymentSessionOrders).toHaveBeenCalledWith('session', 'Cobrança não criada no Asaas');
       expect(prisma.paymentSession.updateMany).toHaveBeenCalledWith({ where: { id: 'session', status: 'REVIEW', asaasPaymentId: null }, data: { status: 'CANCELLED' } });
     } finally { global.fetch = originalFetch; }
+  });
+
+  it('recusa valores abaixo do mínimo antes de criar sessão ou pedido', async () => {
+    const prisma = {
+      paymentSession: { findUnique: jest.fn().mockResolvedValue(null), create: jest.fn() },
+      cartItem: { findMany: jest.fn().mockResolvedValue([{ quantity: 1, listing: { priceCents: 100, shippingCents: 0 } }]) },
+    };
+    const configured = { get: (key: string) => key === 'ASAAS_API_KEY' ? 'test-key' : 'test-token' };
+    const orders = { checkout: jest.fn() };
+    const payments = new AsaasPaymentsService(prisma as never, configured as never, orders as never);
+    await expect(payments.checkout('buyer', { requestKey: 'key', method: 'PIX' } as never))
+      .rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.paymentSession.create).not.toHaveBeenCalled();
+    expect(orders.checkout).not.toHaveBeenCalled();
   });
 });
