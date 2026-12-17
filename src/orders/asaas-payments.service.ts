@@ -40,7 +40,7 @@ export class AsaasPaymentsService {
     const code = await this.api<AsaasPixCode>(`/payments/${encodeURIComponent(session.asaasPaymentId)}/pixQrCode`);
     if (!code.payload || !code.encodedImage || !/^[A-Za-z0-9+/=]+$/.test(code.encodedImage) || code.encodedImage.length > 1_000_000)
       throw new BadGatewayException('Asaas não retornou um QR Code Pix válido');
-    return { encodedImage: code.encodedImage, payload: code.payload, expirationDate: code.expirationDate ?? null, status: session.status, invoiceUrl: session.invoiceUrl };
+    return { encodedImage: code.encodedImage, payload: code.payload, expirationDate: code.expirationDate ?? null, status: session.status, amountCents: session.amountCents };
   }
 
   async sessionStatus(userId: string, sessionId: string) {
