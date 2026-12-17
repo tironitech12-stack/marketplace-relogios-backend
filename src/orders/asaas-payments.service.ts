@@ -138,6 +138,9 @@ export class AsaasPaymentsService {
       const customer = await this.api<AsaasCustomer>('/customers', 'POST', {
         name: buyer.name, email: buyer.email, cpfCnpj: dto.document,
         mobilePhone: dto.phone, externalReference: userId, notificationDisabled: true,
+        address: dto.street, addressNumber: dto.streetNumber,
+        complement: dto.complement || undefined, province: dto.district,
+        postalCode: dto.zipCode,
       });
       if (!customer.id) throw new BadGatewayException('Asaas não retornou o identificador do cliente');
       await this.prisma.paymentSession.update({ where: { id: session.id }, data: { asaasCustomerId: customer.id } });
@@ -181,6 +184,14 @@ export class AsaasPaymentsService {
       });
       return { invoiceUrl: payment.invoiceUrl, paymentSessionId: session.id };
     } catch (error) {
+      if (dto.method === 'CREDIT_CARD' && error instanceof BadGatewayException &&
+        error.message.startsWith('Asaas recusou criação do checkout de cartão:')) {
+        await this.orders.cancelPaymentSessionOrders(session.id, 'Checkout de cartão recusado pelo Asaas');
+        await this.prisma.paymentSession.updateMany({
+          where: { id: session.id, status: 'CREATING', asaasCheckoutId: null }, data: { status: 'CANCELLED' },
+        });
+        throw error;
+      }
       // A chamada de criação pode ter chegado ao Asaas antes de falhar localmente.
       // Mantemos a reserva e exigimos conciliação; repetir poderia cobrar duas vezes.
       await this.prisma.paymentSession.updateMany({ where: { id: session.id, status: 'CREATING' }, data: { status: 'REVIEW' } });
