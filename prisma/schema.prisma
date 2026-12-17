@@ -32,6 +32,7 @@ model User {
   cartItems     CartItem[]
   orders        Order[]
   paymentSessions PaymentSession[]
+  sellerReviews SellerReview[]
 }
 
 model SellerProfile {
@@ -55,6 +56,7 @@ model SellerProfile {
   state           String?
   listings        Listing[]
   orders          Order[]
+  reviews         SellerReview[]
 
   @@index([status])
 }
@@ -221,11 +223,61 @@ model Order {
   items           OrderItem[]
   paymentSessionId String? @db.Uuid
   paymentSession PaymentSession? @relation(fields: [paymentSessionId], references: [id])
+  returnRequest ReturnRequest?
+  sellerReview SellerReview?
 
   @@index([buyerId])
   @@index([sellerId, status])
   @@index([status, expiresAt])
   @@index([paymentSessionId])
+}
+
+enum ReturnStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  REFUNDED
+}
+
+model ReturnRequest {
+  id String @id @default(uuid()) @db.Uuid
+  orderId String @unique @db.Uuid
+  order Order @relation(fields: [orderId], references: [id])
+  reason String
+  details String?
+  status ReturnStatus @default(REQUESTED)
+  adminNote String?
+  requestedAt DateTime @default(now())
+  reviewedAt DateTime?
+  refundedAt DateTime?
+  refundReference String?
+
+  @@index([status, requestedAt])
+}
+
+enum ReviewStatus {
+  PENDING
+  PUBLISHED
+  REJECTED
+}
+
+model SellerReview {
+  id String @id @default(uuid()) @db.Uuid
+  orderId String @unique @db.Uuid
+  order Order @relation(fields: [orderId], references: [id])
+  buyerId String @db.Uuid
+  buyer User @relation(fields: [buyerId], references: [id])
+  sellerId String @db.Uuid
+  seller SellerProfile @relation(fields: [sellerId], references: [id])
+  rating Int
+  comment String?
+  status ReviewStatus @default(PENDING)
+  adminNote String?
+  createdAt DateTime @default(now())
+  reviewedAt DateTime?
+
+  @@index([sellerId, status])
+  @@index([status, createdAt])
 }
 
 model PaymentSession {

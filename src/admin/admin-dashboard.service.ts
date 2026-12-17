@@ -20,8 +20,8 @@ export class AdminDashboardService {
       this.prisma.order.count({ where: { createdAt: { gte: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())) } } }),
       this.prisma.order.count({ where: { status: 'PENDING_PAYMENT' } }),
       this.prisma.order.count({ where: { status: 'SHIPPED' } }),
-      this.prisma.order.aggregate({ where: { status: { in: [...saleStatuses] }, paidAt: { gte: monthStart } }, _count: true, _sum: { totalCents: true, commissionCents: true } }),
-      this.prisma.order.aggregate({ where: { status: { in: [...saleStatuses] } }, _count: true, _sum: { totalCents: true, commissionCents: true } }),
+      this.prisma.order.aggregate({ where: { status: { in: [...saleStatuses] }, paidAt: { gte: monthStart }, returnRequest: { isNot: { status: 'REFUNDED' } } }, _count: true, _sum: { totalCents: true, commissionCents: true } }),
+      this.prisma.order.aggregate({ where: { status: { in: [...saleStatuses] }, returnRequest: { isNot: { status: 'REFUNDED' } } }, _count: true, _sum: { totalCents: true, commissionCents: true } }),
     ]);
     return {
       activeSellers, pendingSellers, suspendedSellers, activeListings, pendingListings,

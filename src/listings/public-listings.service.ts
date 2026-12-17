@@ -26,6 +26,7 @@ function publicSeller(s: any) {
   const isCnpj = s.document.replace(/\D/g, '').length === 14;
   const hasAddress = !!(s.city && s.state);
   return {
+    id: s.id,
     storeName: s.storeName,
     document: publicDocument(s.document),
     phone: isCnpj ? (s.phone ?? null) : null,

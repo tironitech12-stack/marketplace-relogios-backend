@@ -9,6 +9,8 @@ import { OrdersExpiryJob } from './orders-expiry.job';
 import { OrdersService } from './orders.service';
 import { AsaasPaymentsController } from './asaas-payments.controller';
 import { AsaasPaymentsService } from './asaas-payments.service';
+import { AdminPostSaleController, BuyerPostSaleController, PublicSellerReviewsController, SellerPostSaleController } from './post-sale.controller';
+import { PostSaleService } from './post-sale.service';
 
 @Module({
   imports: [SellersModule],
@@ -17,6 +19,10 @@ import { AsaasPaymentsService } from './asaas-payments.service';
     SellerOrdersController,
     AdminOrdersController,
     AsaasPaymentsController,
+    BuyerPostSaleController,
+    SellerPostSaleController,
+    AdminPostSaleController,
+    PublicSellerReviewsController,
   ],
   providers: [
     OrdersService,
@@ -24,6 +30,7 @@ import { AsaasPaymentsService } from './asaas-payments.service';
     SellerOrdersService,
     AdminOrdersService,
     AsaasPaymentsService,
+    PostSaleService,
   ],
   exports: [OrdersService],
 })

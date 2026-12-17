@@ -14,13 +14,15 @@ const MINUTE = 60_000;
 /** Prazo de arrependimento: o repasse só sai depois dele. */
 export const PAYOUT_HOLD_DAYS = 7;
 
-const ORDER_INCLUDE = { items: true, seller: true } as const;
+const ORDER_INCLUDE = { items: true, seller: true, returnRequest: true, sellerReview: true } as const;
 
 /** Visão do cliente: tudo do próprio pedido, sem dados privados da loja além do nome. */
 export function toCustomerOrder(o: any) {
   return {
     id: o.id,
     status: o.status,
+    returnStatus: o.returnRequest?.status ?? null,
+    reviewStatus: o.sellerReview?.status ?? null,
     seller: { id: o.sellerId, storeName: o.seller?.storeName },
     items: (o.items as any[]).map((i) => ({
       listingId: i.listingId,

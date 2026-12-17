@@ -4,7 +4,7 @@ import type { OrderStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { toCustomerOrder } from './orders.service';
 
-const INCLUDE = { items: true, seller: true, buyer: true } as const;
+const INCLUDE = { items: true, seller: true, buyer: true, returnRequest: true, sellerReview: true } as const;
 
 function toAdminOrder(o: any) {
   return {

@@ -9,7 +9,7 @@ import { isValidNfeKey, normalizeNfeKey } from '../listings/rules/nfe-key';
 import { PrismaService } from '../prisma/prisma.service';
 import { ShipOrderDto } from './dto/order-ops.dto';
 
-const INCLUDE = { items: true } as const;
+const INCLUDE = { items: true, returnRequest: true } as const;
 /** Endereço e telefone do comprador só são liberados à loja depois do pagamento. */
 const ADDRESS_VISIBLE = ['PAID', 'SHIPPED', 'DELIVERED'];
 
@@ -17,6 +17,7 @@ function toSellerOrder(o: any) {
   const base = {
     id: o.id,
     status: o.status,
+    returnStatus: o.returnRequest?.status ?? null,
     items: (o.items as any[]).map((i) => ({
       listingId: i.listingId,
       title: i.title,

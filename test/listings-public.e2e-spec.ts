@@ -151,6 +151,7 @@ describe('Vitrine pública (e2e)', () => {
     expect(res.status).toBe(200);
     expect(res.body.id).toBe(id);
     expect(res.body.seller).toEqual({
+      id: seller.profileId,
       storeName: 'Loja 1',
       document: '12345678000190',
       phone: '11987654321',
