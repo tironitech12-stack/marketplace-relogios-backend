@@ -44,7 +44,7 @@ export class AsaasPaymentsService {
   }
 
   async sessionStatus(userId: string, sessionId: string) {
-    const session = await this.prisma.paymentSession.findFirst({ where: { id: sessionId, buyerId: userId }, select: { status: true, method: true, orders: { select: { id: true, status: true } } } });
+    const session = await this.prisma.paymentSession.findFirst({ where: { id: sessionId, buyerId: userId }, select: { status: true, method: true, amountCents: true, orders: { select: { id: true, status: true } } } });
     if (!session) throw new NotFoundException('Cobrança não encontrada');
     return session;
   }
