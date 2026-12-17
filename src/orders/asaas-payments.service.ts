@@ -79,7 +79,17 @@ export class AsaasPaymentsService {
     } catch {
       throw new BadGatewayException('Não foi possível confirmar a comunicação com o Asaas');
     }
-    if (!response.ok) throw new BadGatewayException(`Asaas recusou a operação (${response.status})`);
+    if (!response.ok) {
+      const operation = path === '/customers' ? 'cadastro do pagador' : path === '/payments' ? 'criação da cobrança' : method === 'DELETE' ? 'cancelamento da cobrança anterior' : 'consulta da cobrança';
+      let detail = '';
+      if ([400, 422].includes(response.status)) {
+        try {
+          const data = await response.json() as { errors?: { description?: string }[] };
+          detail = data.errors?.map(error => error.description?.trim()).filter(Boolean).slice(0, 2).join(' · ').slice(0, 350) || '';
+        } catch { /* Resposta inválida do provedor. */ }
+      }
+      throw new BadGatewayException(detail ? `Asaas recusou ${operation}: ${detail}` : `Asaas recusou ${operation} (${response.status})`);
+    }
     return response.json() as Promise<T>;
   }
 

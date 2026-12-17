@@ -1,4 +1,4 @@
-import { ConflictException, ForbiddenException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadGatewayException, ConflictException, ForbiddenException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { AsaasPaymentsService } from './asaas-payments.service';
 
 describe('AsaasPaymentsService', () => {
@@ -50,6 +50,18 @@ describe('AsaasPaymentsService', () => {
       expect((global.fetch as jest.Mock).mock.calls[1][1].method).toBe('DELETE');
       expect(orders.cancelPaymentSessionOrders).toHaveBeenCalledWith('session', 'Cobrança Pix cancelada pelo comprador');
       expect(prisma.paymentSession.updateMany).toHaveBeenCalledWith({ where: { id: 'session', status: 'READY' }, data: { status: 'CANCELLED' } });
+    } finally { global.fetch = originalFetch; }
+  });
+
+  it('mostra em qual etapa o Asaas recusou a operação e a descrição de validação', async () => {
+    const prisma = { paymentSession: { findFirst: jest.fn().mockResolvedValue({ id: 'session', method: 'PIX', status: 'READY', asaasPaymentId: 'pay_123', amountCents: 100 }) } };
+    const configured = { get: (key: string) => key === 'ASAAS_API_KEY' ? 'test-key' : 'test-token' };
+    const payments = new AsaasPaymentsService(prisma as never, configured as never, {} as never);
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 400, json: async () => ({ errors: [{ description: 'Cobrança não pode ser excluída' }] }) });
+    try {
+      await expect(payments.cancelPix('buyer', 'session')).rejects.toThrow('Asaas recusou consulta da cobrança: Cobrança não pode ser excluída');
+      await expect(payments.cancelPix('buyer', 'session')).rejects.toBeInstanceOf(BadGatewayException);
     } finally { global.fetch = originalFetch; }
   });
 });
