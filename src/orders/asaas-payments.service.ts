@@ -49,6 +49,22 @@ export class AsaasPaymentsService {
     return session;
   }
 
+  async cancelPix(userId: string, sessionId: string) {
+    const session = await this.prisma.paymentSession.findFirst({ where: { id: sessionId, buyerId: userId } });
+    if (!session) throw new NotFoundException('Cobrança não encontrada');
+    if (session.method !== 'PIX' || session.status !== 'READY' || !session.asaasPaymentId)
+      throw new ConflictException('Esta cobrança não pode ser cancelada pelo comprador');
+    const payment = await this.api<AsaasPayment>(`/payments/${encodeURIComponent(session.asaasPaymentId)}`);
+    if (payment.id !== session.asaasPaymentId || payment.externalReference !== session.id ||
+      payment.billingType !== 'PIX' || Math.round((payment.value ?? -1) * 100) !== session.amountCents ||
+      !['PENDING', 'OVERDUE'].includes(payment.status || ''))
+      throw new ConflictException('A cobrança não está mais aguardando pagamento. Confira seus pedidos.');
+    await this.api(`/payments/${encodeURIComponent(session.asaasPaymentId)}`, 'DELETE');
+    await this.orders.cancelPaymentSessionOrders(session.id, 'Cobrança Pix cancelada pelo comprador');
+    await this.prisma.paymentSession.updateMany({ where: { id: session.id, status: 'READY' }, data: { status: 'CANCELLED' } });
+    return { cancelled: true };
+  }
+
   private async api<T>(path: string, method = 'GET', body?: object): Promise<T> {
     const key = this.config.get<string>('ASAAS_API_KEY')?.trim();
     if (!key) throw new ServiceUnavailableException('Pagamento ainda não configurado');

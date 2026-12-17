@@ -23,4 +23,33 @@ describe('AsaasPaymentsService', () => {
     await expect(payments.pixCode('buyer', 'session')).rejects.toBeInstanceOf(ConflictException);
     expect(prisma.paymentSession.findFirst).toHaveBeenCalledWith({ where: { id: 'session', buyerId: 'buyer' } });
   });
+
+  it('não cancela cobrança Pix de outro comprador', async () => {
+    const prisma = { paymentSession: { findFirst: jest.fn().mockResolvedValue(null) } };
+    const payments = new AsaasPaymentsService(prisma as never, config as never, {} as never);
+    await expect(payments.cancelPix('other', 'session')).rejects.toBeInstanceOf(NotFoundException);
+    expect(prisma.paymentSession.findFirst).toHaveBeenCalledWith({ where: { id: 'session', buyerId: 'other' } });
+  });
+
+  it('não cancela uma cobrança já marcada como paga', async () => {
+    const prisma = { paymentSession: { findFirst: jest.fn().mockResolvedValue({ id: 'session', method: 'PIX', status: 'PAID', asaasPaymentId: 'pay_123' }) } };
+    const payments = new AsaasPaymentsService(prisma as never, config as never, {} as never);
+    await expect(payments.cancelPix('buyer', 'session')).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('remove no Asaas antes de liberar estoque e marca a sessão cancelada', async () => {
+    const session = { id: 'session', buyerId: 'buyer', method: 'PIX', status: 'READY', asaasPaymentId: 'pay_123', amountCents: 100 };
+    const prisma = { paymentSession: { findFirst: jest.fn().mockResolvedValue(session), updateMany: jest.fn().mockResolvedValue({ count: 1 }) } };
+    const orders = { cancelPaymentSessionOrders: jest.fn().mockResolvedValue(undefined) };
+    const configured = { get: (key: string) => key === 'ASAAS_API_KEY' ? 'test-key' : 'test-token' };
+    const payments = new AsaasPaymentsService(prisma as never, configured as never, orders as never);
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn().mockResolvedValueOnce({ ok: true, json: async () => ({ id: 'pay_123', externalReference: 'session', billingType: 'PIX', value: 1, status: 'PENDING' }) }).mockResolvedValueOnce({ ok: true, json: async () => ({ deleted: true }) });
+    try {
+      await expect(payments.cancelPix('buyer', 'session')).resolves.toEqual({ cancelled: true });
+      expect((global.fetch as jest.Mock).mock.calls[1][1].method).toBe('DELETE');
+      expect(orders.cancelPaymentSessionOrders).toHaveBeenCalledWith('session', 'Cobrança Pix cancelada pelo comprador');
+      expect(prisma.paymentSession.updateMany).toHaveBeenCalledWith({ where: { id: 'session', status: 'READY' }, data: { status: 'CANCELLED' } });
+    } finally { global.fetch = originalFetch; }
+  });
 });
