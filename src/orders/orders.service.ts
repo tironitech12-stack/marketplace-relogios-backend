@@ -68,7 +68,7 @@ export class OrdersService {
   ) {}
 
   /** Fecha o carrinho: um pedido por loja, estoque baixado de forma atômica; tudo ou nada. */
-  async checkout(userId: string, dto: CheckoutDto) {
+  async checkout(userId: string, dto: CheckoutDto, paymentSessionId?: string) {
     await this.expireUnpaid(); // libera reservas vencidas antes de disputar estoque
     const bps = this.config.get<number>('COMMISSION_BPS') ?? 1200;
     const now = new Date();
@@ -133,6 +133,7 @@ export class OrdersService {
           await tx.order.create({
             data: {
               buyerId: userId,
+              paymentSessionId,
               sellerId,
               subtotalCents: subtotal,
               couponCode: coupon?.code ?? null,
@@ -179,7 +180,8 @@ export class OrdersService {
       where: { status: 'PENDING_PAYMENT', expiresAt: { lte: now } },
     });
     let cancelled = 0;
-    for (const o of due)
+    for (const o of due) {
+      if (o.paymentSessionId) continue;
       if (
         await this.cancelAndRestock(
           o.id,
@@ -188,6 +190,7 @@ export class OrdersService {
         )
       )
         cancelled++;
+    }
     return cancelled;
   }
 
@@ -216,6 +219,8 @@ export class OrdersService {
 
   async cancel(userId: string, id: string) {
     const o = await this.mineOrFail(userId, id);
+    if (o.paymentSessionId)
+      throw new ConflictException('Este pedido tem uma cobrança ativa. Contate o suporte para cancelar a compra.');
     const ok = await this.cancelAndRestock(o.id, 'Cancelado pelo cliente');
     if (!ok)
       throw new ConflictException(
@@ -274,5 +279,10 @@ export class OrdersService {
         await tx.coupon.updateMany({ where: { code: o.couponCode, usedCount: { gte: 1 } }, data: { usedCount: { decrement: 1 } } });
       return true;
     });
+  }
+
+  async cancelPaymentSessionOrders(sessionId: string, reason: string) {
+    const orders = await this.prisma.order.findMany({ where: { paymentSessionId: sessionId } });
+    for (const order of orders) await this.cancelAndRestock(order.id, reason);
   }
 }

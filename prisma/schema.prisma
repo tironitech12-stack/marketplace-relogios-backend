@@ -31,6 +31,7 @@ model User {
   sellerProfile SellerProfile?
   cartItems     CartItem[]
   orders        Order[]
+  paymentSessions PaymentSession[]
 }
 
 model SellerProfile {
@@ -218,10 +219,32 @@ model Order {
   cancelReason    String?
   createdAt       DateTime      @default(now())
   items           OrderItem[]
+  paymentSessionId String? @db.Uuid
+  paymentSession PaymentSession? @relation(fields: [paymentSessionId], references: [id])
 
   @@index([buyerId])
   @@index([sellerId, status])
   @@index([status, expiresAt])
+  @@index([paymentSessionId])
+}
+
+model PaymentSession {
+  id String @id @default(uuid()) @db.Uuid
+  buyerId String @db.Uuid
+  buyer User @relation(fields: [buyerId], references: [id])
+  requestKey String
+  method String
+  amountCents Int @default(0)
+  status String @default("CREATING")
+  asaasCustomerId String?
+  asaasPaymentId String? @unique
+  invoiceUrl String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  orders Order[]
+
+  @@unique([buyerId, requestKey])
+  @@index([status])
 }
 
 model Coupon {

@@ -29,3 +29,7 @@ services:
         value: listing-proof
       - key: COMMISSION_BPS
         value: "1200"
+      - key: ASAAS_API_KEY
+        sync: false
+      - key: ASAAS_WEBHOOK_TOKEN
+        sync: false

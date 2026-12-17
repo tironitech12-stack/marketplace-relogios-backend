@@ -1,0 +1,149 @@
+import { timingSafeEqual } from 'node:crypto';
+import {
+  BadGatewayException, ConflictException, ForbiddenException,
+  Injectable, ServiceUnavailableException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { PrismaService } from '../prisma/prisma.service';
+import { PaymentCheckoutDto } from './dto/payment-checkout.dto';
+import { OrdersService } from './orders.service';
+
+const BASE_URL = 'https://api.asaas.com/v3';
+type AsaasCustomer = { id?: string };
+type AsaasPayment = {
+  id?: string; invoiceUrl?: string; status?: string; value?: number;
+  externalReference?: string; billingType?: string;
+};
+type WebhookEvent = { id?: string; event?: string; payment?: { id?: string } };
+
+@Injectable()
+export class AsaasPaymentsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+    private readonly orders: OrdersService,
+  ) {}
+
+  isReady() {
+    return Boolean(this.config.get<string>('ASAAS_API_KEY')?.trim() &&
+      this.config.get<string>('ASAAS_WEBHOOK_TOKEN')?.trim());
+  }
+
+  capabilities() { return { enabled: this.isReady(), methods: ['PIX', 'CREDIT_CARD', 'BOLETO'] }; }
+
+  private async api<T>(path: string, method = 'GET', body?: object): Promise<T> {
+    const key = this.config.get<string>('ASAAS_API_KEY')?.trim();
+    if (!key) throw new ServiceUnavailableException('Pagamento ainda não configurado');
+    let response: Response;
+    try {
+      response = await fetch(`${BASE_URL}${path}`, {
+        method,
+        headers: { 'access_token': key, 'Content-Type': 'application/json', 'User-Agent': 'DialHarbor/1.0' },
+        body: body ? JSON.stringify(body) : undefined,
+        signal: AbortSignal.timeout(12_000),
+      });
+    } catch {
+      throw new BadGatewayException('Não foi possível confirmar a comunicação com o Asaas');
+    }
+    if (!response.ok) throw new BadGatewayException(`Asaas recusou a operação (${response.status})`);
+    return response.json() as Promise<T>;
+  }
+
+  async checkout(userId: string, dto: PaymentCheckoutDto) {
+    if (!this.isReady()) throw new ServiceUnavailableException('Pagamento ainda não configurado');
+    const existing = await this.prisma.paymentSession.findUnique({
+      where: { buyerId_requestKey: { buyerId: userId, requestKey: dto.requestKey } },
+    });
+    if (existing) {
+      if (existing.status === 'READY' && existing.invoiceUrl)
+        return { invoiceUrl: existing.invoiceUrl, paymentSessionId: existing.id };
+      throw new ConflictException('Esta tentativa de compra já está em processamento. Confira seus pedidos antes de tentar novamente.');
+    }
+    const session = await this.prisma.paymentSession.create({
+      data: { buyerId: userId, requestKey: dto.requestKey, method: dto.method },
+    });
+    try {
+      const buyer = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+      const customer = await this.api<AsaasCustomer>('/customers', 'POST', {
+        name: buyer.name, email: buyer.email, cpfCnpj: dto.document,
+        mobilePhone: dto.phone, externalReference: userId, notificationDisabled: true,
+      });
+      if (!customer.id) throw new BadGatewayException('Asaas não retornou o identificador do cliente');
+      await this.prisma.paymentSession.update({ where: { id: session.id }, data: { asaasCustomerId: customer.id } });
+
+      const result = await this.orders.checkout(userId, dto, session.id);
+      const amountCents = result.orders.reduce((sum, order) => sum + order.totalCents, 0);
+      if (amountCents <= 0) throw new ConflictException('Valor da compra inválido');
+      await this.prisma.paymentSession.update({ where: { id: session.id }, data: { amountCents } });
+      const due = new Date();
+      due.setUTCDate(due.getUTCDate() + (dto.method === 'BOLETO' ? 3 : 1));
+      const payment = await this.api<AsaasPayment>('/payments', 'POST', {
+        customer: customer.id, billingType: dto.method, value: amountCents / 100,
+        dueDate: due.toISOString().slice(0, 10), externalReference: session.id,
+        description: `Compra DialHarbor ${session.id}`,
+      });
+      if (!payment.id || !payment.invoiceUrl || !/^https:\/\/([a-z0-9-]+\.)*asaas\.com\//i.test(payment.invoiceUrl))
+        throw new BadGatewayException('Asaas não retornou uma fatura válida');
+      await this.prisma.paymentSession.updateMany({
+        where: { id: session.id, status: { in: ['CREATING', 'REVIEW'] } },
+        data: { asaasPaymentId: payment.id, invoiceUrl: payment.invoiceUrl, status: 'READY' },
+      });
+      return { invoiceUrl: payment.invoiceUrl, paymentSessionId: session.id };
+    } catch (error) {
+      // A chamada de criação pode ter chegado ao Asaas antes de falhar localmente.
+      // Mantemos a reserva e exigimos conciliação; repetir poderia cobrar duas vezes.
+      await this.prisma.paymentSession.updateMany({ where: { id: session.id, status: 'CREATING' }, data: { status: 'REVIEW' } });
+      throw error;
+    }
+  }
+
+  async webhook(headerToken: string | undefined, event: WebhookEvent) {
+    const expected = this.config.get<string>('ASAAS_WEBHOOK_TOKEN')?.trim();
+    const a = Buffer.from(headerToken || '');
+    const b = Buffer.from(expected || '');
+    if (!expected || a.length !== b.length || !timingSafeEqual(a, b))
+      throw new ForbiddenException('Webhook não autorizado');
+    if (!event?.id || !event?.payment?.id || !event?.event) return { received: true };
+    let session = await this.prisma.paymentSession.findUnique({
+      where: { asaasPaymentId: event.payment.id }, include: { orders: true },
+    });
+    if (!session) {
+      // O webhook pode chegar antes de a resposta de POST /payments ser gravada.
+      const early = await this.api<AsaasPayment>(`/payments/${encodeURIComponent(event.payment.id)}`);
+      if (!early.externalReference) return { received: true };
+      const candidate = await this.prisma.paymentSession.findUnique({
+        where: { id: early.externalReference }, include: { orders: true },
+      }).catch(() => null);
+      if (!candidate) return { received: true };
+      session = candidate;
+      if (!candidate.asaasPaymentId)
+        await this.prisma.paymentSession.update({ where: { id: candidate.id }, data: { asaasPaymentId: event.payment.id } });
+    }
+    if (!['PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED', 'PAYMENT_OVERDUE', 'PAYMENT_REFUNDED', 'PAYMENT_CHARGEBACK_REQUESTED'].includes(event.event))
+      return { received: true };
+    const payment = await this.api<AsaasPayment>(`/payments/${encodeURIComponent(event.payment.id)}`);
+    if (payment.id !== session.asaasPaymentId || payment.externalReference !== session.id ||
+      Math.round((payment.value ?? -1) * 100) !== session.amountCents ||
+      payment.billingType !== session.method)
+      throw new ConflictException('Cobrança Asaas não confere com a compra');
+
+    if (['CONFIRMED', 'RECEIVED'].includes(payment.status || '')) {
+      await this.prisma.$transaction(async (tx) => {
+        const current = await tx.paymentSession.findUniqueOrThrow({ where: { id: session.id }, include: { orders: true } });
+        if (current.status === 'PAID') return;
+        if (current.orders.length === 0 || current.orders.some(order => order.status !== 'PENDING_PAYMENT')) {
+          await tx.paymentSession.update({ where: { id: session.id }, data: { status: 'REVIEW' } });
+          return;
+        }
+        for (const order of current.orders) await tx.order.update({ where: { id: order.id }, data: { status: 'PAID', paidAt: new Date() } });
+        await tx.paymentSession.update({ where: { id: session.id }, data: { status: 'PAID' } });
+      });
+    } else if (payment.status === 'OVERDUE') {
+      await this.orders.cancelPaymentSessionOrders(session.id, 'Cobrança vencida no Asaas');
+      await this.prisma.paymentSession.update({ where: { id: session.id }, data: { status: 'CANCELLED' } });
+    } else if (['REFUNDED', 'CHARGEBACK_REQUESTED'].includes(payment.status || '')) {
+      await this.prisma.paymentSession.update({ where: { id: session.id }, data: { status: 'REVIEW' } });
+    }
+    return { received: true };
+  }
+}

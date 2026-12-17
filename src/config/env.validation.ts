@@ -38,6 +38,10 @@ export class EnvVars {
   @IsString()
   SUPABASE_SERVICE_ROLE_KEY: string = '';
 
+  @IsOptional() @IsString() ASAAS_API_KEY: string = '';
+
+  @IsOptional() @IsString() ASAAS_WEBHOOK_TOKEN: string = '';
+
   @IsString()
   STORAGE_PUBLIC_BUCKET: string = 'listing-public';
 

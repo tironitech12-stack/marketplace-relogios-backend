@@ -20,6 +20,7 @@
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "seed": "prisma db seed",
     "storage:setup": "ts-node prisma/storage-setup.ts",
+    "asaas:webhook:setup": "ts-node prisma/asaas-webhook-setup.ts",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "postinstall": "prisma generate"
