@@ -13,9 +13,10 @@ const MIN_ASAAS_PAYMENT_CENTS = 1000;
 type AsaasCustomer = { id?: string };
 type AsaasPayment = {
   id?: string; invoiceUrl?: string; status?: string; value?: number;
-  externalReference?: string; billingType?: string;
+  externalReference?: string; billingType?: string; checkoutSession?: string;
 };
-type WebhookEvent = { id?: string; event?: string; payment?: { id?: string } };
+type AsaasCheckout = { id?: string; link?: string; status?: string; externalReference?: string; billingTypes?: string[] };
+type WebhookEvent = { id?: string; event?: string; payment?: { id?: string }; checkout?: { id?: string } };
 type AsaasPixCode = { encodedImage?: string; payload?: string; expirationDate?: string };
 type AsaasPaymentList = { data?: AsaasPayment[]; totalCount?: number };
 
@@ -82,7 +83,7 @@ export class AsaasPaymentsService {
       throw new BadGatewayException('Não foi possível confirmar a comunicação com o Asaas');
     }
     if (!response.ok) {
-      const operation = path === '/customers' ? 'cadastro do pagador' : path === '/payments' ? 'criação da cobrança' : method === 'DELETE' ? 'cancelamento da cobrança anterior' : 'consulta da cobrança';
+      const operation = path === '/customers' ? 'cadastro do pagador' : path === '/payments' ? 'criação da cobrança' : path === '/checkouts' ? 'criação do checkout de cartão' : method === 'DELETE' ? 'cancelamento da cobrança anterior' : 'consulta da cobrança';
       let detail = '';
       if ([400, 422].includes(response.status)) {
         try {
@@ -103,7 +104,7 @@ export class AsaasPaymentsService {
     if (existing) {
       if (existing.status === 'READY' && existing.invoiceUrl)
         return { invoiceUrl: existing.invoiceUrl, paymentSessionId: existing.id };
-      if (existing.status === 'REVIEW' && !existing.asaasPaymentId &&
+      if (existing.status === 'REVIEW' && existing.method !== 'CREDIT_CARD' && !existing.asaasPaymentId &&
         Date.now() - existing.createdAt.getTime() > 2 * 60_000) {
         const found = await this.api<AsaasPaymentList>(`/payments?externalReference=${encodeURIComponent(existing.id)}&limit=2`);
         if (found.totalCount === 0 && found.data?.length === 0) {
@@ -145,6 +146,26 @@ export class AsaasPaymentsService {
       const amountCents = result.orders.reduce((sum, order) => sum + order.totalCents, 0);
       if (amountCents <= 0) throw new ConflictException('Valor da compra inválido');
       await this.prisma.paymentSession.update({ where: { id: session.id }, data: { amountCents } });
+      if (dto.method === 'CREDIT_CARD') {
+        const checkout = await this.api<AsaasCheckout>('/checkouts', 'POST', {
+          billingTypes: ['CREDIT_CARD'], chargeTypes: ['DETACHED'], minutesToExpire: 25,
+          externalReference: session.id, customer: customer.id,
+          callback: {
+            successUrl: 'https://marketplace-relogios12.vercel.app/pedidos',
+            cancelUrl: 'https://marketplace-relogios12.vercel.app/pedidos',
+            expiredUrl: 'https://marketplace-relogios12.vercel.app/pedidos',
+          },
+          items: [{ name: 'Compra DialHarbor', quantity: 1, value: amountCents / 100 }],
+        });
+        if (!checkout.id || !/^[a-zA-Z0-9-]{20,80}$/.test(checkout.id))
+          throw new BadGatewayException('Asaas não retornou um checkout válido');
+        const checkoutUrl = `https://asaas.com/checkoutSession/show?id=${encodeURIComponent(checkout.id)}`;
+        await this.prisma.paymentSession.updateMany({
+          where: { id: session.id, status: { in: ['CREATING', 'REVIEW'] } },
+          data: { asaasCheckoutId: checkout.id, invoiceUrl: checkoutUrl, status: 'READY' },
+        });
+        return { invoiceUrl: checkoutUrl, paymentSessionId: session.id };
+      }
       const due = new Date();
       due.setUTCDate(due.getUTCDate() + (dto.method === 'BOLETO' ? 3 : 1));
       const payment = await this.api<AsaasPayment>('/payments', 'POST', {
@@ -173,6 +194,8 @@ export class AsaasPaymentsService {
     const b = Buffer.from(expected || '');
     if (!expected || a.length !== b.length || !timingSafeEqual(a, b))
       throw new ForbiddenException('Webhook não autorizado');
+    if (event?.event?.startsWith('CHECKOUT_') && event.checkout?.id)
+      return this.checkoutWebhook(event.event, event.checkout.id);
     if (!event?.id || !event?.payment?.id || !event?.event) return { received: true };
     let session = await this.prisma.paymentSession.findUnique({
       where: { asaasPaymentId: event.payment.id }, include: { orders: true },
@@ -192,9 +215,10 @@ export class AsaasPaymentsService {
     if (!['PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED', 'PAYMENT_OVERDUE', 'PAYMENT_REFUNDED', 'PAYMENT_CHARGEBACK_REQUESTED'].includes(event.event))
       return { received: true };
     const payment = await this.api<AsaasPayment>(`/payments/${encodeURIComponent(event.payment.id)}`);
-    if (payment.id !== session.asaasPaymentId || payment.externalReference !== session.id ||
+    if (payment.id !== (session.asaasPaymentId ?? event.payment.id) || payment.externalReference !== session.id ||
       Math.round((payment.value ?? -1) * 100) !== session.amountCents ||
-      payment.billingType !== session.method)
+      !['PIX', 'CREDIT_CARD', 'BOLETO'].includes(payment.billingType ?? '') ||
+      (session.asaasCheckoutId && payment.checkoutSession !== session.asaasCheckoutId))
       throw new ConflictException('Cobrança Asaas não confere com a compra');
 
     if (['CONFIRMED', 'RECEIVED'].includes(payment.status || '')) {
@@ -213,6 +237,36 @@ export class AsaasPaymentsService {
       await this.prisma.paymentSession.update({ where: { id: session.id }, data: { status: 'CANCELLED' } });
     } else if (['REFUNDED', 'CHARGEBACK_REQUESTED'].includes(payment.status || '')) {
       await this.prisma.paymentSession.update({ where: { id: session.id }, data: { status: 'REVIEW' } });
+    }
+    return { received: true };
+  }
+
+  private async checkoutWebhook(event: string, checkoutId: string) {
+    if (!['CHECKOUT_PAID', 'CHECKOUT_CANCELED', 'CHECKOUT_EXPIRED'].includes(event))
+      return { received: true };
+    const session = await this.prisma.paymentSession.findUnique({ where: { asaasCheckoutId: checkoutId }, include: { orders: true } });
+    if (!session || session.method !== 'CREDIT_CARD') return { received: true };
+    const found = await this.api<AsaasPaymentList>(`/payments?checkoutSession=${encodeURIComponent(checkoutId)}&limit=10`);
+    const payments = found.data ?? [];
+    const paid = payments.find(payment => payment.checkoutSession === checkoutId && payment.billingType === 'CREDIT_CARD' &&
+      Math.round((payment.value ?? -1) * 100) === session.amountCents && ['CONFIRMED', 'RECEIVED'].includes(payment.status ?? ''));
+    if (paid?.id) {
+      await this.prisma.$transaction(async tx => {
+        const current = await tx.paymentSession.findUniqueOrThrow({ where: { id: session.id }, include: { orders: true } });
+        if (current.status === 'PAID') return;
+        if (!current.orders.length || current.orders.some(order => order.status !== 'PENDING_PAYMENT')) {
+          await tx.paymentSession.update({ where: { id: session.id }, data: { status: 'REVIEW', asaasPaymentId: paid.id } });
+          return;
+        }
+        for (const order of current.orders)
+          await tx.order.update({ where: { id: order.id }, data: { status: 'PAID', paidAt: new Date() } });
+        await tx.paymentSession.update({ where: { id: session.id }, data: { status: 'PAID', asaasPaymentId: paid.id } });
+      });
+    } else if (event === 'CHECKOUT_PAID') {
+      throw new ServiceUnavailableException('Pagamento do checkout ainda não disponível para conciliação');
+    } else if (!payments.some(payment => ['CONFIRMED', 'RECEIVED'].includes(payment.status ?? ''))) {
+      await this.orders.cancelPaymentSessionOrders(session.id, 'Checkout de cartão cancelado ou expirado no Asaas');
+      await this.prisma.paymentSession.updateMany({ where: { id: session.id, status: 'READY' }, data: { status: 'CANCELLED' } });
     }
     return { received: true };
   }

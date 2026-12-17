@@ -95,4 +95,61 @@ describe('AsaasPaymentsService', () => {
     expect(prisma.paymentSession.create).not.toHaveBeenCalled();
     expect(orders.checkout).not.toHaveBeenCalled();
   });
+
+  it('cria checkout hospedado exclusivo para cartão', async () => {
+    const prisma = {
+      paymentSession: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({ id: 'session' }),
+        update: jest.fn(), updateMany: jest.fn(),
+      },
+      cartItem: { findMany: jest.fn().mockResolvedValue([{ quantity: 1, listing: { priceCents: 1000, shippingCents: 0 } }]) },
+      user: { findUniqueOrThrow: jest.fn().mockResolvedValue({ name: 'Buyer', email: 'buyer@example.com' }) },
+    };
+    const orders = { checkout: jest.fn().mockResolvedValue({ orders: [{ totalCents: 1000 }] }) };
+    const configured = { get: (key: string) => key === 'ASAAS_API_KEY' ? 'test-key' : 'test-token' };
+    const payments = new AsaasPaymentsService(prisma as never, configured as never, orders as never);
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ id: 'cus_123' }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ id: 'c7b1c696-b27b-4d3d-80b9-d1c018e387f8' }) });
+    try {
+      const result = await payments.checkout('buyer', { requestKey: 'key', method: 'CREDIT_CARD' } as never);
+      expect(result.invoiceUrl).toContain('/checkoutSession/show?id=');
+      const [url, options] = (global.fetch as jest.Mock).mock.calls[1];
+      expect(url).toBe('https://api.asaas.com/v3/checkouts');
+      expect(JSON.parse(options.body)).toMatchObject({ billingTypes: ['CREDIT_CARD'], chargeTypes: ['DETACHED'], externalReference: 'session' });
+      expect(prisma.paymentSession.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ asaasCheckoutId: 'c7b1c696-b27b-4d3d-80b9-d1c018e387f8', status: 'READY' }) }));
+    } finally { global.fetch = originalFetch; }
+  });
+
+  it('confirma pedido de cartão somente após conciliar pagamento do checkout', async () => {
+    const checkoutId = 'c7b1c696-b27b-4d3d-80b9-d1c018e387f8';
+    const session = { id: 'session', method: 'CREDIT_CARD', amountCents: 1000, status: 'READY', orders: [{ id: 'order', status: 'PENDING_PAYMENT' }] };
+    const tx = { paymentSession: { findUniqueOrThrow: jest.fn().mockResolvedValue(session), update: jest.fn() }, order: { update: jest.fn() } };
+    const prisma = { paymentSession: { findUnique: jest.fn().mockResolvedValue(session) }, $transaction: async (fn: (tx: unknown) => Promise<void>) => fn(tx) };
+    const configured = { get: (key: string) => key === 'ASAAS_API_KEY' ? 'test-key' : 'test-token' };
+    const payments = new AsaasPaymentsService(prisma as never, configured as never, {} as never);
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ data: [{ id: 'pay_123', checkoutSession: checkoutId, billingType: 'CREDIT_CARD', value: 10, status: 'CONFIRMED' }] }) });
+    try {
+      await payments.webhook('test-token', { id: 'evt', event: 'CHECKOUT_PAID', checkout: { id: checkoutId } });
+      expect(tx.order.update).toHaveBeenCalledWith({ where: { id: 'order' }, data: expect.objectContaining({ status: 'PAID' }) });
+      expect(tx.paymentSession.update).toHaveBeenCalledWith({ where: { id: 'session' }, data: { status: 'PAID', asaasPaymentId: 'pay_123' } });
+    } finally { global.fetch = originalFetch; }
+  });
+
+  it('concilia fatura Pix paga por cartão no Asaas sem perder o pedido', async () => {
+    const session = { id: 'session', method: 'PIX', asaasPaymentId: 'pay_123', amountCents: 1000, status: 'READY', orders: [{ id: 'order', status: 'PENDING_PAYMENT' }] };
+    const tx = { paymentSession: { findUniqueOrThrow: jest.fn().mockResolvedValue(session), update: jest.fn() }, order: { update: jest.fn() } };
+    const prisma = { paymentSession: { findUnique: jest.fn().mockResolvedValue(session) }, $transaction: async (fn: (tx: unknown) => Promise<void>) => fn(tx) };
+    const configured = { get: (key: string) => key === 'ASAAS_API_KEY' ? 'test-key' : 'test-token' };
+    const payments = new AsaasPaymentsService(prisma as never, configured as never, {} as never);
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ id: 'pay_123', externalReference: 'session', billingType: 'CREDIT_CARD', value: 10, status: 'CONFIRMED' }) });
+    try {
+      await payments.webhook('test-token', { id: 'evt', event: 'PAYMENT_CONFIRMED', payment: { id: 'pay_123' } });
+      expect(tx.order.update).toHaveBeenCalledWith({ where: { id: 'order' }, data: expect.objectContaining({ status: 'PAID' }) });
+    } finally { global.fetch = originalFetch; }
+  });
 });
