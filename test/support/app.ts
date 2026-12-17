@@ -24,6 +24,7 @@ export class FakeStorage extends StorageService {
   missing = new Set<string>();
   info = new Map<string, ObjectInfo>();
   removed: string[] = [];
+  copied: string[] = [];
   isConfigured() {
     return this.configured;
   }
@@ -46,6 +47,11 @@ export class FakeStorage extends StorageService {
   }
   remove(bucket: string, path: string) {
     this.removed.push(`${bucket}/${path}`);
+    return Promise.resolve();
+  }
+  copyObject(sourceBucket: string, sourcePath: string, destinationBucket: string, destinationPath: string, contentType: string) {
+    this.copied.push(`${sourceBucket}/${sourcePath} -> ${destinationBucket}/${destinationPath}`);
+    this.info.set(`${destinationBucket}/${destinationPath}`, { size: 1000, contentType });
     return Promise.resolve();
   }
   publicUrl(bucket: string, path: string) {

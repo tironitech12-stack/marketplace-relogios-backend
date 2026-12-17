@@ -82,6 +82,14 @@ export class SupabaseStorageService extends StorageService {
     if (error) throw fail();
   }
 
+  async copyObject(sourceBucket: string, sourcePath: string, destinationBucket: string, destinationPath: string, contentType: string) {
+    const { data, error } = await this.bucket(sourceBucket).download(sourcePath);
+    if (error || !data) throw fail();
+    if (data.size > 5 * 1024 * 1024) throw fail();
+    const uploaded = await this.bucket(destinationBucket).upload(destinationPath, data, { contentType, upsert: false });
+    if (uploaded.error) throw fail();
+  }
+
   publicUrl(bucket: string, path: string) {
     return this.bucket(bucket).getPublicUrl(path).data.publicUrl;
   }

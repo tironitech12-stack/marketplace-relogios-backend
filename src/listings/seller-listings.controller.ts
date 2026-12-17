@@ -90,6 +90,11 @@ export class SellerListingsController {
     return this.listings.removePhoto(req.user.id, id, photoId);
   }
 
+  @Post(':id/photos/:photoId/copy-to-public')
+  copyProofToPublic(@Req() req: Req_, @Param('id', ParseUUIDPipe) id: string, @Param('photoId', ParseUUIDPipe) photoId: string) {
+    return this.listings.copyProofToPublic(req.user.id, id, photoId);
+  }
+
   @Post(':id/submit')
   submit(@Req() req: Req_, @Param('id', ParseUUIDPipe) id: string) {
     return this.listings.submit(req.user.id, id);

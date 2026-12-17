@@ -28,6 +28,7 @@ export abstract class StorageService {
     path: string,
   ): Promise<ObjectInfo | null>;
   abstract remove(bucket: string, path: string): Promise<void>;
+  abstract copyObject(sourceBucket: string, sourcePath: string, destinationBucket: string, destinationPath: string, contentType: string): Promise<void>;
   abstract publicUrl(bucket: string, path: string): string;
   abstract signedReadUrl(
     bucket: string,

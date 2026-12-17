@@ -275,6 +275,30 @@ export class SellerListingsService {
     return this.mine(userId, id);
   }
 
+  async copyProofToPublic(userId: string, id: string, photoId: string) {
+    this.requireStorage();
+    const count = await this.assertPhotoSlot(userId, id, 'PUBLIC');
+    const source = await this.prisma.listingPhoto.findFirst({ where: { id: photoId, listingId: id, purpose: 'PROOF' } });
+    if (!source) throw new NotFoundException('Foto de prova não encontrada');
+    const privateBucket = this.storage.bucketFor('PROOF');
+    const publicBucket = this.storage.bucketFor('PUBLIC');
+    const info = await this.storage.getObjectInfo(privateBucket, source.storageKey);
+    if (!info || !(ALLOWED_IMAGE_TYPES as readonly string[]).includes(info.contentType) || info.size <= 0 || info.size > MAX_PHOTO_BYTES)
+      throw new BadRequestException('A foto de prova não pode ser copiada para a vitrine');
+    const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[info.contentType];
+    const key = `${id}/public-from-${photoId}.${ext}`;
+    if (await this.prisma.listingPhoto.findFirst({ where: { storageKey: key } }))
+      throw new ConflictException('Esta foto já foi adicionada à vitrine');
+    await this.storage.copyObject(privateBucket, source.storageKey, publicBucket, key, info.contentType);
+    try {
+      await this.prisma.listingPhoto.create({ data: { listingId: id, storageKey: key, purpose: 'PUBLIC', position: count } });
+    } catch (error) {
+      await this.storage.remove(publicBucket, key).catch(() => undefined);
+      throw error;
+    }
+    return this.mine(userId, id);
+  }
+
   async submit(userId: string, id: string) {
     const l = await this.mine(userId, id);
     if (!['DRAFT', 'REJECTED'].includes(l.status))

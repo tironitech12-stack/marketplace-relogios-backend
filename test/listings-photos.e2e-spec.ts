@@ -182,6 +182,18 @@ describe('Upload e leitura de fotos (e2e)', () => {
     expect(JSON.stringify(cart.body)).not.toContain('prova.jpg');
   });
 
+  it('vendedor pode copiar conscientemente uma prova para a vitrine antes da revisão', async () => {
+    await register(`${id}/privada.jpg`, 'PROOF');
+    const source = t.prisma.photos.find((p: any) => p.storageKey === `${id}/privada.jpg`);
+    const copied = await t.http().post(`/seller/listings/${id}/photos/${source.id}/copy-to-public`).set(s.headers);
+    expect(copied.status).toBe(201);
+    expect(copied.body.photos.filter((p: any) => p.purpose === 'PUBLIC')).toHaveLength(1);
+    expect(t.storage.copied[0]).toContain(`priv/${id}/privada.jpg -> pub/${id}/public-from-`);
+    expect((await t.http().post(`/seller/listings/${id}/photos/${source.id}/copy-to-public`).set(s.headers)).status).toBe(409);
+    const other = t.addSeller();
+    expect((await t.http().post(`/seller/listings/${id}/photos/${source.id}/copy-to-public`).set(other.headers)).status).toBe(404);
+  });
+
   it('sem Storage configurado a leitura continua, com url nula', async () => {
     await register(`${id}/pub.jpg`, 'PUBLIC');
     t.storage.configured = false;
