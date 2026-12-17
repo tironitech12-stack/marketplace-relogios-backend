@@ -131,8 +131,7 @@ export class AsaasPaymentsService {
       throw new ConflictException('Esta tentativa de compra já está em processamento. Confira seus pedidos antes de tentar novamente.');
     }
     const activePix = await this.prisma.paymentSession.findFirst({
-      where: { buyerId: userId, method: 'PIX', status: 'READY', asaasPaymentId: { not: null },
-        orders: { some: { status: 'PENDING_PAYMENT' } } },
+      where: { buyerId: userId, method: 'PIX', status: 'READY', asaasPaymentId: { not: null } },
       orderBy: { createdAt: 'desc' },
     });
     if (activePix)
