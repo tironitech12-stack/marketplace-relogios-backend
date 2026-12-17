@@ -16,6 +16,7 @@ type AsaasPayment = {
 };
 type WebhookEvent = { id?: string; event?: string; payment?: { id?: string } };
 type AsaasPixCode = { encodedImage?: string; payload?: string; expirationDate?: string };
+type AsaasPaymentList = { data?: AsaasPayment[]; totalCount?: number };
 
 @Injectable()
 export class AsaasPaymentsService {
@@ -101,6 +102,18 @@ export class AsaasPaymentsService {
     if (existing) {
       if (existing.status === 'READY' && existing.invoiceUrl)
         return { invoiceUrl: existing.invoiceUrl, paymentSessionId: existing.id };
+      if (existing.status === 'REVIEW' && !existing.asaasPaymentId &&
+        Date.now() - existing.createdAt.getTime() > 2 * 60_000) {
+        const found = await this.api<AsaasPaymentList>(`/payments?externalReference=${encodeURIComponent(existing.id)}&limit=2`);
+        if (found.totalCount === 0 && found.data?.length === 0) {
+          await this.orders.cancelPaymentSessionOrders(existing.id, 'Cobrança não criada no Asaas');
+          await this.prisma.paymentSession.updateMany({
+            where: { id: existing.id, status: 'REVIEW', asaasPaymentId: null },
+            data: { status: 'CANCELLED' },
+          });
+          throw new ConflictException({ code: 'CHECKOUT_RETRY', message: 'A tentativa anterior não gerou cobrança. Pedido cancelado e estoque liberado. Clique novamente para tentar com os dados atuais.' });
+        }
+      }
       throw new ConflictException('Esta tentativa de compra já está em processamento. Confira seus pedidos antes de tentar novamente.');
     }
     const session = await this.prisma.paymentSession.create({

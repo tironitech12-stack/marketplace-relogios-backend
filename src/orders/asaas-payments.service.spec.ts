@@ -64,4 +64,21 @@ describe('AsaasPaymentsService', () => {
       await expect(payments.cancelPix('buyer', 'session')).rejects.toBeInstanceOf(BadGatewayException);
     } finally { global.fetch = originalFetch; }
   });
+
+  it('libera uma tentativa antiga apenas após confirmar que não existe cobrança no Asaas', async () => {
+    const prisma = { paymentSession: {
+      findUnique: jest.fn().mockResolvedValue({ id: 'session', status: 'REVIEW', asaasPaymentId: null, createdAt: new Date(Date.now() - 180_000) }),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+    } };
+    const orders = { cancelPaymentSessionOrders: jest.fn().mockResolvedValue(undefined) };
+    const configured = { get: (key: string) => key === 'ASAAS_API_KEY' ? 'test-key' : 'test-token' };
+    const payments = new AsaasPaymentsService(prisma as never, configured as never, orders as never);
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ data: [], totalCount: 0 }) });
+    try {
+      await expect(payments.checkout('buyer', { requestKey: 'key' } as never)).rejects.toMatchObject({ response: { code: 'CHECKOUT_RETRY' } });
+      expect(orders.cancelPaymentSessionOrders).toHaveBeenCalledWith('session', 'Cobrança não criada no Asaas');
+      expect(prisma.paymentSession.updateMany).toHaveBeenCalledWith({ where: { id: 'session', status: 'REVIEW', asaasPaymentId: null }, data: { status: 'CANCELLED' } });
+    } finally { global.fetch = originalFetch; }
+  });
 });
