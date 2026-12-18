@@ -272,8 +272,16 @@ export class AsaasPaymentsService {
         await tx.paymentSession.update({ where: { id: session.id }, data: { status: 'PAID' } });
       });
     } else if (payment.status === 'OVERDUE') {
-      await this.orders.cancelPaymentSessionOrders(session.id, 'Cobrança vencida no Asaas');
-      await this.prisma.paymentSession.update({ where: { id: session.id }, data: { status: 'CANCELLED' } });
+      // Webhooks podem chegar repetidos ou fora de ordem. Um evento antigo de
+      // vencimento nunca pode rebaixar uma sessão que já foi paga.
+      const current = await this.prisma.paymentSession.findUnique({ where: { id: session.id } });
+      if (current && ['CREATING', 'READY', 'REVIEW'].includes(current.status)) {
+        await this.orders.cancelPaymentSessionOrders(session.id, 'Cobrança vencida no Asaas');
+        await this.prisma.paymentSession.updateMany({
+          where: { id: session.id, status: { in: ['CREATING', 'READY', 'REVIEW'] } },
+          data: { status: 'CANCELLED' },
+        });
+      }
     } else if (['REFUNDED', 'CHARGEBACK_REQUESTED'].includes(payment.status || '')) {
       await this.prisma.paymentSession.update({ where: { id: session.id }, data: { status: 'REVIEW' } });
     }

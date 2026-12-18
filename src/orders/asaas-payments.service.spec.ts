@@ -200,4 +200,19 @@ describe('AsaasPaymentsService', () => {
       expect(tx.order.update).toHaveBeenCalledWith({ where: { id: 'order' }, data: expect.objectContaining({ status: 'PAID' }) });
     } finally { global.fetch = originalFetch; }
   });
+
+  it('não rebaixa sessão paga quando recebe evento atrasado de vencimento', async () => {
+    const session = { id: 'session', method: 'PIX', asaasPaymentId: 'pay_123', amountCents: 1000, status: 'PAID', orders: [{ id: 'order', status: 'PAID' }] };
+    const prisma = { paymentSession: { findUnique: jest.fn().mockResolvedValue(session), updateMany: jest.fn() } };
+    const orders = { cancelPaymentSessionOrders: jest.fn() };
+    const configured = { get: (key: string) => key === 'ASAAS_API_KEY' ? 'test-key' : 'test-token' };
+    const payments = new AsaasPaymentsService(prisma as never, configured as never, orders as never);
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ id: 'pay_123', externalReference: 'session', billingType: 'PIX', value: 10, status: 'OVERDUE' }) });
+    try {
+      await expect(payments.webhook('test-token', { id: 'evt_late', event: 'PAYMENT_OVERDUE', payment: { id: 'pay_123' } })).resolves.toEqual({ received: true });
+      expect(orders.cancelPaymentSessionOrders).not.toHaveBeenCalled();
+      expect(prisma.paymentSession.updateMany).not.toHaveBeenCalled();
+    } finally { global.fetch = originalFetch; }
+  });
 });
