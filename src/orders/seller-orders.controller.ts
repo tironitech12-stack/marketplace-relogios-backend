@@ -4,6 +4,7 @@ import {
   Get,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Req,
   UseGuards,
@@ -13,7 +14,7 @@ import { AuthUser } from '../auth/jwt.strategy';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { ApprovedSellerGuard } from '../sellers/approved-seller.guard';
-import { ShipOrderDto } from './dto/order-ops.dto';
+import { ShipOrderDto, UpdateTrackingDto } from './dto/order-ops.dto';
 import { SellerOrdersService } from './seller-orders.service';
 
 type Req_ = { user: AuthUser };
@@ -41,5 +42,14 @@ export class SellerOrdersController {
     @Body() dto: ShipOrderDto,
   ) {
     return this.orders.ship(req.user.id, id, dto);
+  }
+
+  @Patch(':id/tracking')
+  updateTracking(
+    @Req() req: Req_,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateTrackingDto,
+  ) {
+    return this.orders.updateTracking(req.user.id, id, dto);
   }
 }

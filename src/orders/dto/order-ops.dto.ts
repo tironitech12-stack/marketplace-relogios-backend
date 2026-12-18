@@ -27,6 +27,14 @@ export class ShipOrderDto {
   @IsOptional() @Transform(trim) @IsString() @MaxLength(60) invoiceKey?: string;
 }
 
+export class UpdateTrackingDto {
+  @Transform(trim)
+  @IsString({ message: 'Informe o código de rastreio' })
+  @MinLength(4, { message: 'Código de rastreio muito curto' })
+  @MaxLength(60)
+  trackingCode!: string;
+}
+
 export class ListOrdersQueryDto {
   @IsOptional()
   @IsIn(ORDER_STATUSES, { message: 'Status de pedido inválido' })

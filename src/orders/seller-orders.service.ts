@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { isValidNfeKey, normalizeNfeKey } from '../listings/rules/nfe-key';
 import { PrismaService } from '../prisma/prisma.service';
-import { ShipOrderDto } from './dto/order-ops.dto';
+import { ShipOrderDto, UpdateTrackingDto } from './dto/order-ops.dto';
 
 const INCLUDE = { items: true, returnRequest: true } as const;
 /** Endereço e telefone do comprador só são liberados à loja depois do pagamento. */
@@ -117,6 +117,17 @@ export class SellerOrdersService {
       throw new ConflictException(
         'Só é possível enviar pedidos pagos que ainda não foram enviados',
       );
+    return this.get(userId, id);
+  }
+
+  async updateTracking(userId: string, id: string, dto: UpdateTrackingDto) {
+    const p = await this.profile(userId);
+    const { count } = await this.prisma.order.updateMany({
+      where: { id, sellerId: p.id, status: 'SHIPPED' },
+      data: { trackingCode: dto.trackingCode },
+    });
+    if (count === 0)
+      throw new ConflictException('Só é possível corrigir o rastreio de um pedido enviado da sua loja');
     return this.get(userId, id);
   }
 }

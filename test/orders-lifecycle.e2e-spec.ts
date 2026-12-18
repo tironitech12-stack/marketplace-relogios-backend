@@ -146,6 +146,22 @@ describe('Ciclo do pedido (e2e)', () => {
     expect(ok.body.saleInvoiceKey).toBeNull();
   });
 
+  it('vendedor corrige o rastreio de um pedido enviado e comprador vê a correção', async () => {
+    const id = await novoPedido(cpf);
+    const url = `/seller/orders/${id}/tracking`;
+    expect((await t.http().patch(url).set(cpf.headers).send({ trackingCode: 'BR999999999' })).status).toBe(409);
+    await ship(id, { trackingCode: 'BR123456789' }, cpf.headers);
+    expect((await t.http().patch(url).set(cpf.headers).send({ trackingCode: 'x' })).status).toBe(400);
+    expect((await t.http().patch(url).set(cnpj.headers).send({ trackingCode: 'BR999999999' })).status).toBe(409);
+    expect((await t.http().patch(url).set(cli.headers).send({ trackingCode: 'BR999999999' })).status).toBe(403);
+    const updated = await t.http().patch(url).set(cpf.headers).send({ trackingCode: 'BR999999999' });
+    expect(updated.status).toBe(200);
+    expect(updated.body).toMatchObject({ status: 'SHIPPED', trackingCode: 'BR999999999' });
+    expect((await t.http().get(`/orders/${id}`).set(cli.headers)).body.trackingCode).toBe('BR999999999');
+    await t.http().post(`/orders/${id}/confirm-delivery`).set(cli.headers);
+    expect((await t.http().patch(url).set(cpf.headers).send({ trackingCode: 'BR111111111' })).status).toBe(409);
+  });
+
   it('cliente confirma a entrega: libera o repasse só 7 dias depois', async () => {
     const id = await novoPedido();
     const outro = t.addCustomer();
