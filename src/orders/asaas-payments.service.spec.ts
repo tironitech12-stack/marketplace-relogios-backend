@@ -1,7 +1,14 @@
 import { BadGatewayException, BadRequestException, ConflictException, ForbiddenException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { AsaasPaymentsService } from './asaas-payments.service';
+import { AsaasPaymentsService, isSafeCheckoutUrl } from './asaas-payments.service';
 
 describe('AsaasPaymentsService', () => {
+  it('aceita os links legítimos de checkout e rejeita outro ID ou domínio', () => {
+    const id = 'c7c3d3dc-dd2e-4895-b9a6-31ed182a5ffa';
+    expect(isSafeCheckoutUrl(`https://asaas.com/checkoutSession/show?id=${id}`, id)).toBe(true);
+    expect(isSafeCheckoutUrl(`https://sandbox.asaas.com/000/checkoutSession/show/${id}`, id)).toBe(true);
+    expect(isSafeCheckoutUrl(`https://sandbox.asaas.com/000/checkoutSession/show/other`, id)).toBe(false);
+    expect(isSafeCheckoutUrl(`https://sandbox.asaas.com.evil.test/000/checkoutSession/show/${id}`, id)).toBe(false);
+  });
   const config = { get: (key: string) => ({ ASAAS_API_KEY: '', ASAAS_WEBHOOK_TOKEN: '' })[key as 'ASAAS_API_KEY'] };
   const service = new AsaasPaymentsService({} as never, config as never, {} as never);
 
@@ -213,6 +220,19 @@ describe('AsaasPaymentsService', () => {
       await expect(payments.webhook('test-token', { id: 'evt_late', event: 'PAYMENT_OVERDUE', payment: { id: 'pay_123' } })).resolves.toEqual({ received: true });
       expect(orders.cancelPaymentSessionOrders).not.toHaveBeenCalled();
       expect(prisma.paymentSession.updateMany).not.toHaveBeenCalled();
+    } finally { global.fetch = originalFetch; }
+  });
+
+  it('consulta a API do sandbox quando ambiente de homologação está ativo', async () => {
+    const session = { id: 'session', buyerId: 'buyer', method: 'PIX', asaasPaymentId: 'pay_123', status: 'READY', amountCents: 1000 };
+    const prisma = { paymentSession: { findFirst: jest.fn().mockResolvedValue(session) } };
+    const configured = { get: (key: string) => ({ ASAAS_API_KEY: '$aact_hmlg_test', ASAAS_ENVIRONMENT: 'sandbox' })[key as 'ASAAS_API_KEY' | 'ASAAS_ENVIRONMENT'] };
+    const payments = new AsaasPaymentsService(prisma as never, configured as never, {} as never);
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ encodedImage: 'AAAA', payload: 'pix-test' }) });
+    try {
+      await payments.pixCode('buyer', 'session');
+      expect(global.fetch).toHaveBeenCalledWith('https://api-sandbox.asaas.com/v3/payments/pay_123/pixQrCode', expect.any(Object));
     } finally { global.fetch = originalFetch; }
   });
 });

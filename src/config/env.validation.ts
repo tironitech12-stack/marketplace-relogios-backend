@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
 import {
   IsInt,
+  IsIn,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -42,6 +43,10 @@ export class EnvVars {
 
   @IsOptional() @IsString() ASAAS_WEBHOOK_TOKEN: string = '';
 
+  @IsIn(['production', 'sandbox']) ASAAS_ENVIRONMENT: string = 'production';
+
+  @IsString() APP_PUBLIC_URL: string = 'https://marketplace-relogios12.vercel.app';
+
   @IsString()
   STORAGE_PUBLIC_BUCKET: string = 'listing-public';
 
@@ -68,6 +73,14 @@ export function validateEnv(config: Record<string, unknown>): EnvVars {
       )
       .join('; ');
     throw new Error(`Variáveis de ambiente inválidas — ${detalhes}`);
+  }
+  if (env.ASAAS_ENVIRONMENT === 'sandbox') {
+    let db: URL;
+    try { db = new URL(env.DATABASE_URL); } catch { throw new Error('DATABASE_URL inválida para o sandbox'); }
+    if (db.hostname !== '127.0.0.1' || db.port !== '55432' || db.pathname !== '/dialharbor_homologacao')
+      throw new Error('Sandbox Asaas exige o banco local 127.0.0.1:55432/dialharbor_homologacao');
+    if (env.ASAAS_API_KEY && !env.ASAAS_API_KEY.startsWith('$aact_hmlg_'))
+      throw new Error('ASAAS_API_KEY deve ser uma chave nova do sandbox ($aact_hmlg_)');
   }
   return env;
 }

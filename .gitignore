@@ -6,4 +6,5 @@ coverage
 !.env.example
 .superpowers
 *.log
+.local-homologacao/
 .DS_Store

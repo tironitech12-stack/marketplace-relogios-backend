@@ -44,4 +44,12 @@ describe('validateEnv', () => {
     expect(env.STORAGE_PUBLIC_BUCKET).toBe('listing-public');
     expect(env.STORAGE_PROOF_BUCKET).toBe('listing-proof');
   });
+
+  it('sandbox só aceita banco local e chave de homologação', () => {
+    const local = { ...base, DATABASE_URL: 'postgresql://demo@127.0.0.1:55432/dialharbor_homologacao', ASAAS_ENVIRONMENT: 'sandbox' };
+    expect(validateEnv(local).ASAAS_ENVIRONMENT).toBe('sandbox');
+    expect(() => validateEnv({ ...base, ASAAS_ENVIRONMENT: 'sandbox' })).toThrow(/banco local/);
+    expect(() => validateEnv({ ...local, ASAAS_API_KEY: '$aact_prod_example' })).toThrow(/chave nova do sandbox/);
+    expect(validateEnv({ ...local, ASAAS_API_KEY: '$aact_hmlg_example' }).ASAAS_API_KEY).toBe('$aact_hmlg_example');
+  });
 });

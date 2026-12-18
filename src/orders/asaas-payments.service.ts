@@ -8,7 +8,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { PaymentCheckoutDto } from './dto/payment-checkout.dto';
 import { OrdersService } from './orders.service';
 
-const BASE_URL = 'https://api.asaas.com/v3';
+const API_URLS = { production: 'https://api.asaas.com/v3', sandbox: 'https://api-sandbox.asaas.com/v3' } as const;
 const MIN_ASAAS_PAYMENT_CENTS = 1000;
 type AsaasCustomer = { id?: string };
 type AsaasPayment = {
@@ -19,6 +19,17 @@ type AsaasCheckout = { id?: string; link?: string; status?: string; externalRefe
 type WebhookEvent = { id?: string; event?: string; payment?: { id?: string }; checkout?: { id?: string } };
 type AsaasPixCode = { encodedImage?: string; payload?: string; expirationDate?: string };
 type AsaasPaymentList = { data?: AsaasPayment[]; totalCount?: number };
+
+export function isSafeCheckoutUrl(raw: string | undefined, checkoutId: string): boolean {
+  try {
+    const url = new URL(raw ?? '');
+    return url.protocol === 'https:' &&
+      ['asaas.com', 'sandbox.asaas.com'].includes(url.hostname) &&
+      (url.pathname === '/checkoutSession/show' && url.searchParams.get('id') === checkoutId ||
+        /^\/(?:\d+\/)?checkoutSession\/show\/[a-zA-Z0-9-]+$/.test(url.pathname) &&
+        url.pathname.endsWith(`/${checkoutId}`));
+  } catch { return false; }
+}
 
 @Injectable()
 export class AsaasPaymentsService {
@@ -73,7 +84,8 @@ export class AsaasPaymentsService {
     if (!key) throw new ServiceUnavailableException('Pagamento ainda não configurado');
     let response: Response;
     try {
-      response = await fetch(`${BASE_URL}${path}`, {
+      const environment = this.config.get<string>('ASAAS_ENVIRONMENT') === 'sandbox' ? 'sandbox' : 'production';
+      response = await fetch(`${API_URLS[environment]}${path}`, {
         method,
         headers: { 'access_token': key, 'Content-Type': 'application/json', 'User-Agent': 'DialHarbor/1.0' },
         body: body ? JSON.stringify(body) : undefined,
@@ -173,15 +185,19 @@ export class AsaasPaymentsService {
           billingTypes: ['CREDIT_CARD'], chargeTypes: ['DETACHED'], minutesToExpire: 25,
           externalReference: session.id, customer: customer.id,
           callback: {
-            successUrl: 'https://marketplace-relogios12.vercel.app/pedidos',
-            cancelUrl: 'https://marketplace-relogios12.vercel.app/pedidos',
-            expiredUrl: 'https://marketplace-relogios12.vercel.app/pedidos',
+            successUrl: `${this.config.get<string>('APP_PUBLIC_URL') ?? 'https://marketplace-relogios12.vercel.app'}/pedidos`,
+            cancelUrl: `${this.config.get<string>('APP_PUBLIC_URL') ?? 'https://marketplace-relogios12.vercel.app'}/pedidos`,
+            expiredUrl: `${this.config.get<string>('APP_PUBLIC_URL') ?? 'https://marketplace-relogios12.vercel.app'}/pedidos`,
           },
           items: [{ name: 'Compra DialHarbor', quantity: 1, value: amountCents / 100 }],
         });
         if (!checkout.id || !/^[a-zA-Z0-9-]{20,80}$/.test(checkout.id))
           throw new BadGatewayException('Asaas não retornou um checkout válido');
-        const checkoutUrl = `https://asaas.com/checkoutSession/show?id=${encodeURIComponent(checkout.id)}`;
+        const checkoutUrl = this.config.get<string>('ASAAS_ENVIRONMENT') === 'sandbox'
+          ? checkout.link
+          : `https://asaas.com/checkoutSession/show?id=${encodeURIComponent(checkout.id)}`;
+        if (!isSafeCheckoutUrl(checkoutUrl, checkout.id))
+          throw new BadGatewayException('Asaas não retornou um link de checkout seguro');
         await this.prisma.paymentSession.updateMany({
           where: { id: session.id, status: { in: ['CREATING', 'REVIEW'] } },
           data: { asaasCheckoutId: checkout.id, invoiceUrl: checkoutUrl, status: 'READY' },
