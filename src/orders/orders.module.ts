@@ -13,6 +13,7 @@ import { AdminPostSaleController, BuyerPostSaleController, PublicSellerReviewsCo
 import { PostSaleService } from './post-sale.service';
 import { AdminFinanceController, SellerFinanceController } from './finance.controller';
 import { FinanceService } from './finance.service';
+import { PayoutDestinationService } from './payout-destination.service';
 
 @Module({
   imports: [SellersModule],
@@ -36,6 +37,7 @@ import { FinanceService } from './finance.service';
     AsaasPaymentsService,
     PostSaleService,
     FinanceService,
+    PayoutDestinationService,
   ],
   exports: [OrdersService],
 })

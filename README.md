@@ -88,6 +88,9 @@ Autenticação: envie `Authorization: Bearer <accessToken>`.
 - A transferência é feita **manualmente fora do sistema**. Depois de efetuá-la, o admin informa sua referência no painel. O registro guarda pedido, valor líquido, cobrança Asaas, horário da conferência e admin responsável. Uma segunda referência para o mesmo pedido é recusada.
 - O vendedor acompanha a situação do repasse em seu painel. Devoluções ou revisões posteriores aparecem como exceção para conferência da equipe; o registro não aciona transferência ou estorno automaticamente.
 - As rotas são `GET /admin/finance`, `GET /admin/finance/orders/:id/reconcile`, `POST /admin/finance/orders/:id/payout` e `GET /seller/finance`. Exigem autenticação e o papel correspondente.
+- O vendedor cadastra uma chave Pix ou conta bancária em `GET/PUT /seller/finance/destination`. O documento do titular precisa corresponder ao documento da loja. Toda alteração volta o destino para `PENDING`.
+- O admin revisa os destinos em `GET /admin/finance/destinations` e decide por `POST /admin/finance/destinations/:id/verify` ou `/reject`. A decisão exige a versão atual do cadastro, impedindo aprovar dados alterados durante a conferência.
+- O registro manual do repasse exige destino `VERIFIED` e sua versão atual. Salva uma cópia do destino usado e aceita um link HTTPS de comprovante. O sistema não consulta o titular da chave Pix no Asaas, nem executa transferência: a equipe precisa conferir o destinatário e a conclusão fora da DialHarbor antes de registrar a referência.
 
 
 - `npm test`: testes unitários.

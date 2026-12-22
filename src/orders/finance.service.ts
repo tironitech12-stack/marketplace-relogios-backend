@@ -1,12 +1,13 @@
 import { BadGatewayException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Order, PaymentSession, Prisma, ReturnRequest, SellerPayout } from '@prisma/client';
+import { Order, PaymentSession, PayoutDestination, Prisma, ReturnRequest, SellerPayout } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { RecordPayoutDto } from './dto/finance.dto';
+import { destinationSnapshot } from './payout-destination.service';
 
-type FinanceOrder = Order & { paymentSession: PaymentSession | null; returnRequest: ReturnRequest | null; payout: SellerPayout | null; seller: { storeName: string } };
+type FinanceOrder = Order & { paymentSession: PaymentSession | null; returnRequest: ReturnRequest | null; payout: SellerPayout | null; seller: { storeName: string; payoutDestination: PayoutDestination | null } };
 type AsaasPayment = { id?: string; externalReference?: string; checkoutSession?: string | null; billingType?: string; value?: number; status?: string; deleted?: boolean; refunds?: { status?: string }[] | null; chargeback?: { status?: string } | null };
-const ORDER_INCLUDE = { paymentSession: true, returnRequest: true, payout: true, seller: { select: { storeName: true } } } as const;
+const ORDER_INCLUDE = { paymentSession: true, returnRequest: true, payout: true, seller: { select: { storeName: true, payoutDestination: true } } } as const;
 
 function payoutState(order: FinanceOrder, now = new Date()) {
   if (order.payout && ((order.returnRequest && order.returnRequest.status !== 'REJECTED') || order.paymentSession?.status === 'REVIEW')) return 'PAYOUT_EXCEPTION';
@@ -15,6 +16,7 @@ function payoutState(order: FinanceOrder, now = new Date()) {
   if (order.status !== 'DELIVERED' || !order.deliveredAt) return 'AWAITING_DELIVERY';
   if (!order.payoutReleaseAt || order.payoutReleaseAt > now) return 'ON_HOLD';
   if (order.sellerNetCents <= 0 || !order.paymentSession?.asaasPaymentId || order.paymentSession.status !== 'PAID') return 'PAYMENT_REVIEW';
+  if (order.seller.payoutDestination?.status !== 'VERIFIED') return 'DESTINATION_REVIEW';
   return 'READY_FOR_RECONCILIATION';
 }
 
@@ -24,10 +26,12 @@ function present(order: FinanceOrder) {
     status: order.status, totalCents: order.totalCents, commissionCents: order.commissionCents,
     sellerNetCents: order.sellerNetCents, deliveredAt: order.deliveredAt,
     payoutReleaseAt: order.payoutReleaseAt, returnStatus: order.returnRequest?.status ?? null,
+    destination: order.seller.payoutDestination,
     payoutState: payoutState(order),
     payout: order.payout ? { id: order.payout.id, amountCents: order.payout.amountCents,
       asaasPaymentId: order.payout.asaasPaymentId, asaasCheckedAt: order.payout.asaasCheckedAt,
-      transferReference: order.payout.transferReference, recordedAt: order.payout.recordedAt } : null,
+      transferReference: order.payout.transferReference, receiptUrl: order.payout.receiptUrl,
+      destinationSnapshot: order.payout.destinationSnapshot, recordedAt: order.payout.recordedAt } : null,
   };
 }
 
@@ -93,15 +97,20 @@ export class FinanceService {
     const check = await this.reconcile(id);
     if (!check.eligible) throw new ConflictException('Pedido ainda não está liberado para repasse');
     if (!check.asaasPaymentId) throw new ConflictException('Cobrança Asaas não identificada');
+    if (check.destination?.version !== dto.destinationVersion) throw new ConflictException('Destino de repasse mudou; confira novamente');
     const asaasCheckedAt = new Date();
     const reference = dto.transferReference.trim();
     try {
       return await this.prisma.$transaction(async tx => {
         const order = await tx.order.findUniqueOrThrow({ where: { id }, include: ORDER_INCLUDE });
         if (payoutState(order) !== 'READY_FOR_RECONCILIATION') throw new ConflictException('Pedido não está liberado para repasse');
+        const destination = order.seller.payoutDestination;
+        if (!destination || destination.status !== 'VERIFIED' || destination.version !== dto.destinationVersion)
+          throw new ConflictException('Destino de repasse mudou; confira novamente');
         return tx.sellerPayout.create({ data: {
           orderId: id, amountCents: order.sellerNetCents, transferReference: reference,
           asaasPaymentId: check.asaasPaymentId!, asaasCheckedAt,
+          destinationSnapshot: destinationSnapshot(destination), receiptUrl: dto.receiptUrl?.trim() || null,
           recordedById: adminId, note: dto.note?.trim() || null,
         } });
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });

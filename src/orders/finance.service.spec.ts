@@ -2,7 +2,7 @@ import { ConflictException } from '@nestjs/common';
 import { FinanceService } from './finance.service';
 
 const order = () => ({
-  id: 'order', sellerId: 'seller', seller: { storeName: 'Loja Demo' }, status: 'DELIVERED',
+  id: 'order', sellerId: 'seller', seller: { storeName: 'Loja Demo', payoutDestination: { id: 'destination', version: 1, kind: 'PIX', status: 'VERIFIED', holderName: 'Loja Demo', holderDocument: '12345678901', pixKeyType: 'CPF', pixKey: '12345678901', bankCode: null, agency: null, account: null, accountDigit: null, accountType: null } }, status: 'DELIVERED',
   totalCents: 102000, commissionCents: 12000, sellerNetCents: 90000,
   deliveredAt: new Date('2026-12-01'), payoutReleaseAt: new Date('2026-12-08'),
   returnRequest: null, payout: null,
@@ -48,13 +48,14 @@ describe('FinanceService', () => {
     };
     const service = new FinanceService(prisma as never, config as never);
     global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => payment() });
-    await service.recordPayout('admin', 'order', { transferReference: 'transfer-001' });
+    await service.recordPayout('admin', 'order', { destinationVersion: 1, transferReference: 'transfer-001' });
     expect(create).toHaveBeenCalledWith({ data: {
       orderId: 'order', amountCents: 90000, transferReference: 'transfer-001', recordedById: 'admin', note: null,
       asaasPaymentId: 'pay_123', asaasCheckedAt: expect.any(Date),
+      destinationSnapshot: expect.objectContaining({ id: 'destination', version: 1, kind: 'PIX' }), receiptUrl: null,
     } });
     row.payout = { id: 'payout' } as never;
-    await expect(service.recordPayout('admin', 'order', { transferReference: 'transfer-002' })).rejects.toBeInstanceOf(ConflictException);
+    await expect(service.recordPayout('admin', 'order', { destinationVersion: 1, transferReference: 'transfer-002' })).rejects.toBeInstanceOf(ConflictException);
     expect(create).toHaveBeenCalledTimes(1);
   });
 });

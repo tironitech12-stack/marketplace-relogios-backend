@@ -34,6 +34,7 @@ model User {
   paymentSessions PaymentSession[]
   sellerReviews SellerReview[]
   recordedPayouts SellerPayout[]
+  reviewedPayoutDestinations PayoutDestination[] @relation("PayoutDestinationReviewer")
 }
 
 model SellerProfile {
@@ -58,6 +59,7 @@ model SellerProfile {
   listings        Listing[]
   orders          Order[]
   reviews         SellerReview[]
+  payoutDestination PayoutDestination?
 
   @@index([status])
 }
@@ -313,9 +315,46 @@ model SellerPayout {
   recordedById String @db.Uuid
   recordedBy User @relation(fields: [recordedById], references: [id])
   note String?
+  destinationSnapshot Json?
+  receiptUrl String?
   recordedAt DateTime @default(now())
 
   @@index([recordedAt])
+}
+
+enum PayoutDestinationKind {
+  PIX
+  BANK
+}
+
+enum PayoutDestinationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+model PayoutDestination {
+  id String @id @default(uuid()) @db.Uuid
+  sellerId String @unique @db.Uuid
+  seller SellerProfile @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  kind PayoutDestinationKind
+  holderName String
+  holderDocument String
+  pixKeyType String?
+  pixKey String?
+  bankCode String?
+  agency String?
+  account String?
+  accountDigit String?
+  accountType String?
+  status PayoutDestinationStatus @default(PENDING)
+  version Int @default(1)
+  reviewNote String?
+  reviewedAt DateTime?
+  reviewedById String? @db.Uuid
+  reviewedBy User? @relation("PayoutDestinationReviewer", fields: [reviewedById], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 model Coupon {
