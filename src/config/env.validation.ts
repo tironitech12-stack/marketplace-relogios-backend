@@ -47,6 +47,12 @@ export class EnvVars {
 
   @IsString() APP_PUBLIC_URL: string = 'https://marketplace-relogios12.vercel.app';
 
+  @IsOptional() @IsString() RESEND_API_KEY: string = '';
+
+  @IsOptional() @IsString() EMAIL_FROM: string = '';
+
+  @IsOptional() @IsString() EMAIL_NOTIFICATIONS_START_AT: string = '';
+
   @IsString()
   STORAGE_PUBLIC_BUCKET: string = 'listing-public';
 

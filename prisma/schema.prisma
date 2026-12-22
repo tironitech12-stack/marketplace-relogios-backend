@@ -230,11 +230,31 @@ model Order {
   returnRequest ReturnRequest?
   sellerReview SellerReview?
   payout SellerPayout?
+  emailNotifications EmailNotification[]
 
   @@index([buyerId])
   @@index([sellerId, status])
   @@index([status, expiresAt])
   @@index([paymentSessionId])
+}
+
+model EmailNotification {
+  id String @id @default(uuid()) @db.Uuid
+  orderId String @db.Uuid
+  order Order @relation(fields: [orderId], references: [id])
+  kind String
+  trackingCode String?
+  eventAt DateTime
+  status String @default("PENDING")
+  attempts Int @default(0)
+  availableAt DateTime @default(now())
+  sentAt DateTime?
+  providerMessageId String?
+  lastError String?
+  createdAt DateTime @default(now())
+
+  @@unique([orderId, kind, eventAt])
+  @@index([status, availableAt])
 }
 
 enum ReturnStatus {

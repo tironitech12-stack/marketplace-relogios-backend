@@ -24,6 +24,18 @@ Nunca envie o `.env` para o GitHub (já está no `.gitignore`).
 2. Rode `npm run storage:setup`: cria o bucket público `listing-public` (vitrine) e o privado `listing-proof` (provas de originalidade). Pode rodar mais de uma vez.
 3. Sem essas variáveis a API sobe normalmente, mas as rotas de foto respondem 503.
 
+### Avisos por e-mail
+
+O banco cria um aviso de forma atômica quando um pedido é pago, enviado ou tem o rastreio corrigido, e quando uma devolução é aprovada ou recusada. Um processo em segundo plano envia os avisos via Resend, grava o resultado e tenta novamente em caso de falha. Repetições do mesmo evento não criam outra linha. Os e-mails contêm um link para `/pedidos`, sem dados de cartão ou endereço.
+
+O envio permanece desligado até configurar **todos** os valores abaixo no backend (Render):
+
+- `RESEND_API_KEY`: chave com permissão de envio, criada no Resend. Não a coloque no Git ou no chat.
+- `EMAIL_FROM`: remetente de um domínio da empresa já verificado no Resend, por exemplo `DialHarbor <pedidos@seudominio.com.br>`.
+- `EMAIL_NOTIFICATIONS_START_AT`: instante de ativação em UTC, por exemplo `2026-12-22T18:00:00Z`. Eventos anteriores a esse instante não são enviados.
+
+`APP_PUBLIC_URL` deve apontar para o site público para que o link dos e-mails funcione. A API continua operando normalmente sem as variáveis de e-mail.
+
 ## Rotas
 
 | Método | Rota | Quem acessa | O que faz |

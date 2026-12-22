@@ -15,6 +15,7 @@ import { AdminFinanceController, SellerFinanceController } from './finance.contr
 import { FinanceService } from './finance.service';
 import { PayoutDestinationService } from './payout-destination.service';
 import { StatementReconciliationService } from './statement-reconciliation.service';
+import { OrderEmailService } from './order-email.service';
 
 @Module({
   imports: [SellersModule],
@@ -40,6 +41,7 @@ import { StatementReconciliationService } from './statement-reconciliation.servi
     FinanceService,
     PayoutDestinationService,
     StatementReconciliationService,
+    OrderEmailService,
   ],
   exports: [OrdersService],
 })
