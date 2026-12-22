@@ -84,12 +84,12 @@ export class StatementReconciliationService {
     for (const order of linked) groups.set(order.asaasPaymentId!, [...(groups.get(order.asaasPaymentId!) || []), order]);
     const values = new Map<string, { receivedCents: number; feeCents: number; issue: string | null }>();
     for (const [paymentId, group] of groups) {
-      let received = 0; let fees = 0; let issue: string | null = null; let receiptFound = false;
+      let grossReceived = 0; let reversed = 0; let fees = 0; let issue: string | null = null; let receiptFound = false;
       for (const entry of byPayment.get(paymentId) || []) {
         const value = cents(entry.value);
         if (value === null || !entry.type) { issue = 'Lançamento com valor ou tipo inválido'; continue; }
-        if (RECEIPTS.has(entry.type)) { received += value; if (entry.type === 'PAYMENT_RECEIVED') receiptFound = true; }
-        else if (REVERSALS.has(entry.type)) received -= value;
+        if (RECEIPTS.has(entry.type)) { grossReceived += value; if (entry.type === 'PAYMENT_RECEIVED') receiptFound = true; }
+        else if (REVERSALS.has(entry.type)) reversed += value;
         else if (FEES.has(entry.type)) fees += value;
         else if (FEE_REVERSALS.has(entry.type)) fees -= value;
         else issue = `Lançamento ${entry.type} exige revisão`;
@@ -97,9 +97,15 @@ export class StatementReconciliationService {
       if (!receiptFound) issue ??= 'Recebimento ainda não localizado no extrato';
       if (group.some(order => order.paymentSessionId !== group[0].paymentSessionId)) issue = 'Cobrança vinculada a sessões diferentes';
       if (group.reduce((n, order) => n + order.totalCents, 0) !== group[0].paymentAmountCents) issue = 'Total dos pedidos não confere com a cobrança';
-      const receivedShares = allocate(received, group);
+      const recordedRefunds = group.reduce((n, order) => n + (order.returnStatus === 'REFUNDED' ? order.refundAmountCents ?? 0 : 0), 0);
+      if (group.some(order => order.returnStatus === 'REFUNDED' && order.refundAmountCents === null)) issue = 'Estorno antigo sem valor auditado no Asaas';
+      if (reversed !== recordedRefunds) issue = 'Estorno do extrato não confere com as devoluções registradas';
+      if (group.some(order => order.returnStatus && !['REJECTED', 'REFUNDED'].includes(order.returnStatus))) issue ??= 'Devolução ainda em andamento';
+      const receivedShares = allocate(grossReceived, group);
       const feeShares = allocate(fees, group);
-      for (const order of group) values.set(order.orderId, { receivedCents: receivedShares.get(order.orderId)!, feeCents: feeShares.get(order.orderId)!, issue });
+      const unallocatedReversal = reversed !== recordedRefunds;
+      const reversalShares = unallocatedReversal ? allocate(reversed, group) : new Map(group.map(order => [order.orderId, order.returnStatus === 'REFUNDED' ? order.refundAmountCents ?? 0 : 0]));
+      for (const order of group) values.set(order.orderId, { receivedCents: receivedShares.get(order.orderId)! - (reversalShares.get(order.orderId) ?? 0), feeCents: feeShares.get(order.orderId)!, issue });
     }
     const result = orders.map(order => {
       const value = values.get(order.orderId);

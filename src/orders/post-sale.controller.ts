@@ -37,6 +37,7 @@ export class AdminPostSaleController {
   @Get('returns') returns() { return this.service.adminReturns(); }
   @Post('returns/:id/approve') approve(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AdminDecisionDto) { return this.service.decideReturn(id, true, dto.note); }
   @Post('returns/:id/reject') reject(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AdminDecisionDto) { return this.service.decideReturn(id, false, dto.note); }
+  @Post('returns/:id/received') received(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AdminDecisionDto) { return this.service.confirmReturnReceipt(id, dto.note); }
   @Post('returns/:id/refund-recorded') refunded(@Param('id', ParseUUIDPipe) id: string, @Body() dto: RefundRecordedDto) { return this.service.recordRefund(id, dto.refundReference); }
   @Get('reviews') reviews() { return this.service.adminReviews(); }
   @Post('reviews/:id/publish') publish(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AdminDecisionDto) { return this.service.moderateReview(id, true, dto.note); }

@@ -9,7 +9,7 @@ describe('PostSaleService', () => {
       returnRequest: { findUnique: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({ id: 'return' }), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       sellerReview: { create: jest.fn().mockResolvedValue({ id: 'review' }) },
     };
-    return { prisma, service: new PostSaleService(prisma as never) };
+    return { prisma, service: new PostSaleService(prisma as never, {} as never) };
   }
 
   it('só o comprador pode solicitar devolução', async () => {
@@ -44,11 +44,10 @@ describe('PostSaleService', () => {
     expect(prisma.returnRequest.updateMany).not.toHaveBeenCalled();
   });
 
-  it('registra estorno somente após aprovação e com referência', async () => {
+  it('exige conferência da devolução antes de registrar estorno', async () => {
     const { prisma, service } = setup();
-    prisma.returnRequest.updateMany.mockResolvedValueOnce({ count: 0 });
+    prisma.returnRequest.findUnique.mockResolvedValueOnce({ id: 'return', status: 'APPROVED', receivedAt: null, order: { totalCents: 1000, paymentSession: { id: 'session', asaasPaymentId: 'pay_1234' } } } as never);
     await expect(service.recordRefund('return', 'pay_1234')).rejects.toBeInstanceOf(ConflictException);
-    await service.recordRefund('return', 'pay_1234');
-    expect(prisma.returnRequest.updateMany).toHaveBeenLastCalledWith({ where: { id: 'return', status: 'APPROVED' }, data: expect.objectContaining({ status: 'REFUNDED', refundReference: 'pay_1234' }) });
+    expect(prisma.returnRequest.updateMany).not.toHaveBeenCalled();
   });
 });

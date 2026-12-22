@@ -253,8 +253,11 @@ model ReturnRequest {
   adminNote String?
   requestedAt DateTime @default(now())
   reviewedAt DateTime?
+  receivedAt DateTime?
+  receivedNote String?
   refundedAt DateTime?
   refundReference String?
+  refundAmountCents Int?
 
   @@index([status, requestedAt])
 }

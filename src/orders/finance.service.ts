@@ -30,6 +30,7 @@ function present(order: FinanceOrder) {
     status: order.status, totalCents: order.totalCents, commissionCents: order.commissionCents,
     sellerNetCents: order.sellerNetCents, deliveredAt: order.deliveredAt,
     payoutReleaseAt: order.payoutReleaseAt, returnStatus: order.returnRequest?.status ?? null,
+    refundAmountCents: order.returnRequest?.refundAmountCents ?? null,
     destination: order.seller.payoutDestination,
     payoutState: payoutState(order),
     payout: order.payout ? { id: order.payout.id, amountCents: order.payout.amountCents,
