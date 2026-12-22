@@ -10,6 +10,13 @@ describe('StatementReconciliationService', () => {
   const originalFetch = global.fetch;
   afterEach(() => { global.fetch = originalFetch; });
 
+  it('confere permissão do extrato sem precisar de pedido pago', async () => {
+    global.fetch = jest.fn().mockResolvedValue({ ok: true });
+    const service = new StatementReconciliationService({} as never, config as never);
+    await expect(service.accessStatus()).resolves.toMatchObject({ accessible: true, environment: 'sandbox' });
+    expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('/financialTransactions?limit=1&offset=0'), expect.any(Object));
+  });
+
   it('distribui recebimento e tarifa por pedido, desconta o repasse e ignora outra cobrança', async () => {
     const finance = { adminList: jest.fn().mockResolvedValue([row('a', 600, 480), row('b', 400)]) };
     global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ hasMore: false, data: [

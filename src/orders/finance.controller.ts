@@ -17,6 +17,7 @@ export class AdminFinanceController {
 
   @Get() list() { return this.finance.adminList(); }
   @Get('statement') statementReport() { return this.statement.adminReport(); }
+  @Get('statement/access') statementAccess() { return this.statement.accessStatus(); }
   @Get('destinations') destinationsList() { return this.destinations.adminList(); }
   @Post('destinations/:id/verify') verifyDestination(@Req() req: { user: AuthUser }, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ReviewPayoutDestinationDto) {
     return this.destinations.decision(req.user.id, id, true, dto);

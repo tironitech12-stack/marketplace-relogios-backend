@@ -31,6 +31,19 @@ function allocate(total: number, orders: OrderRow[]): Map<string, number> {
 export class StatementReconciliationService {
   constructor(private readonly finance: FinanceService, private readonly config: ConfigService) {}
 
+  async accessStatus() {
+    const key = this.config.get<string>('ASAAS_API_KEY')?.trim();
+    if (!key) throw new ServiceUnavailableException('Asaas não configurado para consultar o extrato');
+    const environment = this.config.get<string>('ASAAS_ENVIRONMENT') === 'sandbox' ? 'sandbox' : 'production';
+    const base = environment === 'sandbox' ? 'https://api-sandbox.asaas.com/v3' : 'https://api.asaas.com/v3';
+    let response: Response;
+    try {
+      response = await fetch(`${base}/financialTransactions?limit=1&offset=0`, { headers: { access_token: key, 'User-Agent': 'DialHarbor/1.0' }, signal: AbortSignal.timeout(10_000) });
+    } catch { throw new ServiceUnavailableException('Não foi possível consultar o extrato do Asaas agora'); }
+    if (!response.ok) throw new BadGatewayException(response.status === 401 || response.status === 403 ? 'Chave Asaas sem permissão FINANCIAL_TRANSACTION:READ para consultar o extrato' : `Asaas não retornou o extrato (${response.status})`);
+    return { accessible: true, environment, checkedAt: new Date().toISOString() };
+  }
+
   private async entries(startDate: string): Promise<Entry[]> {
     const key = this.config.get<string>('ASAAS_API_KEY')?.trim();
     if (!key) throw new ServiceUnavailableException('Asaas não configurado para consultar o extrato');
