@@ -3,11 +3,12 @@ param(
   [ValidateSet('db', 'setup', 'api', 'api-sandbox', 'web', 'paid')]
   [string]$Action,
   [string]$OrderId,
-  [string]$FrontendPath = (Join-Path $PSScriptRoot '..\..\MarketPlace-relógios-frontend')
+  [string]$FrontendPath
 )
 
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+if (-not $FrontendPath) { $FrontendPath = Join-Path $PSScriptRoot '..\..\MarketPlace-relógios-frontend' }
 $data = Join-Path $repo '.local-homologacao\postgres'
 $pg = 'C:\Program Files\PostgreSQL\17\bin'
 if (-not (Test-Path (Join-Path $pg 'postgres.exe'))) { throw 'PostgreSQL 17 não encontrado. Ajuste o caminho no script.' }

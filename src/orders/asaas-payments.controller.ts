@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Headers, Param, ParseUUIDPipe, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, Req, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
@@ -42,6 +42,7 @@ export class AsaasPaymentsController {
   }
 
   @Post('webhooks/asaas')
+  @HttpCode(200)
   webhook(@Headers('asaas-access-token') token: string | undefined, @Body() event: unknown) {
     return this.payments.webhook(token, event as Parameters<AsaasPaymentsService['webhook']>[1]);
   }
