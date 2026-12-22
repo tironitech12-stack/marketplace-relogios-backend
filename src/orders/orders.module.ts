@@ -11,6 +11,8 @@ import { AsaasPaymentsController } from './asaas-payments.controller';
 import { AsaasPaymentsService } from './asaas-payments.service';
 import { AdminPostSaleController, BuyerPostSaleController, PublicSellerReviewsController, SellerPostSaleController } from './post-sale.controller';
 import { PostSaleService } from './post-sale.service';
+import { AdminFinanceController, SellerFinanceController } from './finance.controller';
+import { FinanceService } from './finance.service';
 
 @Module({
   imports: [SellersModule],
@@ -23,6 +25,8 @@ import { PostSaleService } from './post-sale.service';
     SellerPostSaleController,
     AdminPostSaleController,
     PublicSellerReviewsController,
+    AdminFinanceController,
+    SellerFinanceController,
   ],
   providers: [
     OrdersService,
@@ -31,6 +35,7 @@ import { PostSaleService } from './post-sale.service';
     AdminOrdersService,
     AsaasPaymentsService,
     PostSaleService,
+    FinanceService,
   ],
   exports: [OrdersService],
 })

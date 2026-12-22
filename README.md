@@ -81,6 +81,15 @@ Autenticação: envie `Authorization: Bearer <accessToken>`.
 
 ## Testes
 
+## Conciliação e repasses manuais
+
+- A API registra o valor bruto, a comissão e o valor líquido do vendedor por pedido. O painel financeiro do admin consulta o Asaas antes de liberar um repasse: a cobrança deve corresponder à sessão e ao valor do pedido, estar `RECEIVED`, sem estorno ou contestação.
+- O repasse só fica disponível após a entrega confirmada e sete dias de retenção, desde que não haja devolução em andamento. Um pagamento `CONFIRMED` no Asaas ainda não significa saldo disponível.
+- A transferência é feita **manualmente fora do sistema**. Depois de efetuá-la, o admin informa sua referência no painel. O registro guarda pedido, valor líquido, cobrança Asaas, horário da conferência e admin responsável. Uma segunda referência para o mesmo pedido é recusada.
+- O vendedor acompanha a situação do repasse em seu painel. Devoluções ou revisões posteriores aparecem como exceção para conferência da equipe; o registro não aciona transferência ou estorno automaticamente.
+- As rotas são `GET /admin/finance`, `GET /admin/finance/orders/:id/reconcile`, `POST /admin/finance/orders/:id/payout` e `GET /seller/finance`. Exigem autenticação e o papel correspondente.
+
+
 - `npm test`: testes unitários.
 - `npm run test:e2e`: testes de ponta a ponta (usam um banco falso em memória, não tocam o Supabase).
 - `npm run build`: compila o projeto.

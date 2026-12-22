@@ -33,6 +33,7 @@ model User {
   orders        Order[]
   paymentSessions PaymentSession[]
   sellerReviews SellerReview[]
+  recordedPayouts SellerPayout[]
 }
 
 model SellerProfile {
@@ -225,6 +226,7 @@ model Order {
   paymentSession PaymentSession? @relation(fields: [paymentSessionId], references: [id])
   returnRequest ReturnRequest?
   sellerReview SellerReview?
+  payout SellerPayout?
 
   @@index([buyerId])
   @@index([sellerId, status])
@@ -298,6 +300,22 @@ model PaymentSession {
 
   @@unique([buyerId, requestKey])
   @@index([status])
+}
+
+model SellerPayout {
+  id String @id @default(uuid()) @db.Uuid
+  orderId String @unique @db.Uuid
+  order Order @relation(fields: [orderId], references: [id])
+  amountCents Int
+  asaasPaymentId String
+  asaasCheckedAt DateTime
+  transferReference String @unique
+  recordedById String @db.Uuid
+  recordedBy User @relation(fields: [recordedById], references: [id])
+  note String?
+  recordedAt DateTime @default(now())
+
+  @@index([recordedAt])
 }
 
 model Coupon {

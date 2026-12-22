@@ -1,0 +1,3 @@
+ALTER TABLE "SellerPayout"
+ADD COLUMN "asaasPaymentId" TEXT NOT NULL,
+ADD COLUMN "asaasCheckedAt" TIMESTAMP(3) NOT NULL;
