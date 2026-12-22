@@ -23,6 +23,10 @@ function payoutState(order: FinanceOrder, now = new Date()) {
 function present(order: FinanceOrder) {
   return {
     orderId: order.id, sellerId: order.sellerId, storeName: order.seller.storeName,
+    paymentSessionId: order.paymentSession?.id ?? null,
+    paymentCreatedAt: order.paymentSession?.createdAt ?? null,
+    asaasPaymentId: order.paymentSession?.asaasPaymentId ?? null,
+    paymentAmountCents: order.paymentSession?.amountCents ?? null,
     status: order.status, totalCents: order.totalCents, commissionCents: order.commissionCents,
     sellerNetCents: order.sellerNetCents, deliveredAt: order.deliveredAt,
     payoutReleaseAt: order.payoutReleaseAt, returnStatus: order.returnRequest?.status ?? null,
@@ -41,7 +45,7 @@ export class FinanceService {
 
   async adminList() {
     const orders = await this.prisma.order.findMany({
-      where: { status: { in: ['PAID', 'SHIPPED', 'DELIVERED'] } }, include: ORDER_INCLUDE, orderBy: { createdAt: 'desc' },
+      where: { OR: [{ status: { in: ['PAID', 'SHIPPED', 'DELIVERED'] } }, { paidAt: { not: null } }, { payout: { isNot: null } }] }, include: ORDER_INCLUDE, orderBy: { createdAt: 'desc' },
     });
     return orders.map(present);
   }

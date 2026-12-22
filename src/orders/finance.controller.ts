@@ -7,14 +7,16 @@ import { RecordPayoutDto } from './dto/finance.dto';
 import { FinanceService } from './finance.service';
 import { PayoutDestinationService } from './payout-destination.service';
 import { ReviewPayoutDestinationDto, SavePayoutDestinationDto } from './dto/payout-destination.dto';
+import { StatementReconciliationService } from './statement-reconciliation.service';
 
 @Controller('admin/finance')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('ADMIN')
 export class AdminFinanceController {
-  constructor(private readonly finance: FinanceService, private readonly destinations: PayoutDestinationService) {}
+  constructor(private readonly finance: FinanceService, private readonly destinations: PayoutDestinationService, private readonly statement: StatementReconciliationService) {}
 
   @Get() list() { return this.finance.adminList(); }
+  @Get('statement') statementReport() { return this.statement.adminReport(); }
   @Get('destinations') destinationsList() { return this.destinations.adminList(); }
   @Post('destinations/:id/verify') verifyDestination(@Req() req: { user: AuthUser }, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ReviewPayoutDestinationDto) {
     return this.destinations.decision(req.user.id, id, true, dto);

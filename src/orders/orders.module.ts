@@ -14,6 +14,7 @@ import { PostSaleService } from './post-sale.service';
 import { AdminFinanceController, SellerFinanceController } from './finance.controller';
 import { FinanceService } from './finance.service';
 import { PayoutDestinationService } from './payout-destination.service';
+import { StatementReconciliationService } from './statement-reconciliation.service';
 
 @Module({
   imports: [SellersModule],
@@ -38,6 +39,7 @@ import { PayoutDestinationService } from './payout-destination.service';
     PostSaleService,
     FinanceService,
     PayoutDestinationService,
+    StatementReconciliationService,
   ],
   exports: [OrdersService],
 })
