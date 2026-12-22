@@ -53,6 +53,7 @@ export function toCustomerOrder(o: any) {
     paidAt: o.paidAt,
     shippedAt: o.shippedAt,
     trackingCode: o.trackingCode,
+    trackingUpdatedAt: o.trackingUpdatedAt,
     saleInvoiceKey: o.saleInvoiceKey,
     deliveredAt: o.deliveredAt,
     payoutReleaseAt: o.payoutReleaseAt,

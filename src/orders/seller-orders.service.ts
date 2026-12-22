@@ -38,6 +38,7 @@ function toSellerOrder(o: any) {
     paidAt: o.paidAt,
     shippedAt: o.shippedAt,
     trackingCode: o.trackingCode,
+    trackingUpdatedAt: o.trackingUpdatedAt,
     saleInvoiceKey: o.saleInvoiceKey,
     deliveredAt: o.deliveredAt,
     payoutReleaseAt: o.payoutReleaseAt,
@@ -110,6 +111,7 @@ export class SellerOrdersService {
         status: 'SHIPPED',
         shippedAt: new Date(),
         trackingCode: dto.trackingCode,
+        trackingUpdatedAt: new Date(),
         saleInvoiceKey: rawKey ? normalizeNfeKey(rawKey) : null,
       },
     });
@@ -124,7 +126,7 @@ export class SellerOrdersService {
     const p = await this.profile(userId);
     const { count } = await this.prisma.order.updateMany({
       where: { id, sellerId: p.id, status: 'SHIPPED' },
-      data: { trackingCode: dto.trackingCode },
+      data: { trackingCode: dto.trackingCode, trackingUpdatedAt: new Date() },
     });
     if (count === 0)
       throw new ConflictException('Só é possível corrigir o rastreio de um pedido enviado da sua loja');

@@ -217,6 +217,7 @@ model Order {
   paidAt          DateTime?
   shippedAt       DateTime?
   trackingCode    String?
+  trackingUpdatedAt DateTime?
   saleInvoiceKey  String?
   deliveredAt     DateTime?
   payoutReleaseAt DateTime?
