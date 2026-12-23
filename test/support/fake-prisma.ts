@@ -16,6 +16,7 @@ export function createFakePrisma() {
   const orders: Row[] = [];
   const orderItems: Row[] = [];
   const coupons: Row[] = [];
+  const shippingZones: Row[] = [];
   const allStores = () => [
     users,
     profiles,
@@ -28,6 +29,7 @@ export function createFakePrisma() {
     orders,
     orderItems,
     coupons,
+    shippingZones,
   ];
   /** Aplica `{ decrement }` / `{ increment }` do Prisma ou grava o valor direto. */
   const applyData = (row: Row, data: Row) => {
@@ -158,6 +160,7 @@ export function createFakePrisma() {
     orders,
     orderItems,
     coupons,
+    shippingZones,
     watchSpecs,
     photos,
     reviewLogs,
@@ -390,6 +393,12 @@ export function createFakePrisma() {
           }
         return { count };
       },
+    },
+    shippingZone: {
+      findMany: async ({ where, orderBy }: any = {}) => sortRows(shippingZones.filter((z) => matches(z, where)), orderBy).map((z) => ({ ...z })),
+      findFirst: async ({ where }: any) => shippingZones.find((z) => matches(z, where)) ?? null,
+      create: async ({ data }: any) => { const zone = { id: randomUUID(), createdAt: new Date(), ...data }; shippingZones.push(zone); return { ...zone }; },
+      deleteMany: async ({ where }: any) => { let count = 0; for (let i = shippingZones.length - 1; i >= 0; i--) if (matches(shippingZones[i], where)) { shippingZones.splice(i, 1); count++; } return { count }; },
     },
     order: {
       create: async ({ data, include }: any) => {

@@ -117,11 +117,12 @@ describe('AsaasPaymentsService', () => {
     const prisma = {
       paymentSession: { findUnique: jest.fn().mockResolvedValue(null), findFirst: jest.fn().mockResolvedValue(null), create: jest.fn() },
       cartItem: { findMany: jest.fn().mockResolvedValue([{ quantity: 1, listing: { priceCents: 100, shippingCents: 0 } }]) },
+      shippingZone: { findMany: jest.fn().mockResolvedValue([]) },
     };
     const configured = { get: (key: string) => key === 'ASAAS_API_KEY' ? 'test-key' : 'test-token' };
     const orders = { checkout: jest.fn() };
     const payments = new AsaasPaymentsService(prisma as never, configured as never, orders as never);
-    await expect(payments.checkout('buyer', { requestKey: 'key', method: 'PIX' } as never))
+    await expect(payments.checkout('buyer', { requestKey: 'key', method: 'PIX', zipCode: '89000000' } as never))
       .rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.paymentSession.create).not.toHaveBeenCalled();
     expect(orders.checkout).not.toHaveBeenCalled();
@@ -136,6 +137,7 @@ describe('AsaasPaymentsService', () => {
         update: jest.fn(), updateMany: jest.fn(),
       },
       cartItem: { findMany: jest.fn().mockResolvedValue([{ quantity: 1, listing: { priceCents: 1000, shippingCents: 0 } }]) },
+      shippingZone: { findMany: jest.fn().mockResolvedValue([]) },
       user: { findUniqueOrThrow: jest.fn().mockResolvedValue({ name: 'Buyer', email: 'buyer@example.com' }) },
     };
     const orders = { checkout: jest.fn().mockResolvedValue({ orders: [{ totalCents: 1000 }] }) };
@@ -177,6 +179,7 @@ describe('AsaasPaymentsService', () => {
       paymentSession: { findUnique: jest.fn().mockResolvedValue(null), findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({ id: 'session' }), update: jest.fn(), updateMany: jest.fn() },
       order: { count: jest.fn().mockResolvedValue(1) },
       cartItem: { findMany: jest.fn().mockResolvedValue([{ quantity: 1, listing: { priceCents: 1000, shippingCents: 0 } }]) },
+      shippingZone: { findMany: jest.fn().mockResolvedValue([]) },
       user: { findUniqueOrThrow: jest.fn().mockResolvedValue({ name: 'Buyer', email: 'buyer@example.com' }) },
     };
     const orders = { checkout: jest.fn().mockResolvedValue({ orders: [{ totalCents: 1000 }] }), cancelPaymentSessionOrders: jest.fn() };
@@ -187,7 +190,7 @@ describe('AsaasPaymentsService', () => {
       .mockResolvedValueOnce({ ok: true, json: async () => ({ id: 'cus_123' }) })
       .mockResolvedValueOnce({ ok: false, status: 400, json: async () => ({ errors: [{ description: 'Endereço obrigatório' }] }) });
     try {
-      await expect(payments.checkout('buyer', { requestKey: 'key', method: 'CREDIT_CARD' } as never))
+      await expect(payments.checkout('buyer', { requestKey: 'key', method: 'CREDIT_CARD', zipCode: '89000000' } as never))
         .rejects.toThrow('Endereço obrigatório');
       expect(orders.cancelPaymentSessionOrders).toHaveBeenCalledWith('session', 'Checkout de cartão recusado pelo Asaas');
       expect(prisma.paymentSession.updateMany).toHaveBeenCalledWith({ where: { id: 'session', status: 'CREATING', asaasCheckoutId: null }, data: { status: 'CANCELLED' } });

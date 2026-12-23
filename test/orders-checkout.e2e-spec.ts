@@ -39,6 +39,22 @@ describe('Checkout e reserva de estoque (e2e)', () => {
   const stock = (id: string) =>
     t.prisma.listings.find((l: any) => l.id === id).stock;
 
+  it('cota a faixa do vendedor e grava o mesmo frete e prazo no pedido', async () => {
+    const listingId = t.addListing(lojaA.profileId, { priceCents: 10000, shippingCents: 900 });
+    expect((await t.http().post('/seller/shipping-zones').set(lojaA.headers).send({
+      cepStart: '01000000', cepEnd: '01999999', priceCents: 1500, minDays: 2, maxDays: 5,
+    })).status).toBe(201);
+    await addCart(listingId);
+    const quote = await t.http().post('/shipping/quote').set(cli.headers).send({ zipCode: '01310-100' });
+    expect(quote.status).toBe(201);
+    expect(quote.body).toMatchObject({ available: true, shippingCents: 1500, groups: [{ minDays: 2, maxDays: 5 }] });
+    const wrong = await checkout(cli.headers, { ...endereco, shippingQuoteCents: 900 });
+    expect(wrong.status).toBe(409);
+    const created = await checkout(cli.headers, { ...endereco, shippingQuoteCents: 1500, expectedTotalCents: 11500 });
+    expect(created.status).toBe(201);
+    expect(created.body.orders[0]).toMatchObject({ shippingCents: 1500, shippingMinDays: 2, shippingMaxDays: 5, totalCents: 11500 });
+  });
+
   it('carrinho vazio ou endereço inválido dá 400; vendedor dá 403', async () => {
     expect((await checkout()).status).toBe(400);
     const a = t.addListing(lojaA.profileId);

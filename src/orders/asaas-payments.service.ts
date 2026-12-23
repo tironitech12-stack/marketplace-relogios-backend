@@ -7,6 +7,7 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { PaymentCheckoutDto } from './dto/payment-checkout.dto';
 import { OrdersService } from './orders.service';
+import { priceShipping } from './shipping.service';
 
 const API_URLS = { production: 'https://api.asaas.com/v3', sandbox: 'https://api-sandbox.asaas.com/v3' } as const;
 const MIN_ASAAS_PAYMENT_CENTS = 1000;
@@ -154,10 +155,20 @@ export class AsaasPaymentsService {
     });
     if (cart.length) {
       const subtotal = cart.reduce((sum, item) => sum + item.listing.priceCents * item.quantity, 0);
-      const shipping = cart.reduce((sum, item) => sum + item.listing.shippingCents, 0);
+      const sellerIds = [...new Set(cart.map(item => item.listing.sellerId))];
+      const zones = await this.prisma.shippingZone.findMany({ where: { sellerId: { in: sellerIds } }, orderBy: { cepStart: 'asc' } });
+      const shipping = sellerIds.reduce((sum, sellerId) => {
+        const quote = priceShipping(dto.zipCode, cart.filter(item => item.listing.sellerId === sellerId), zones.filter(zone => zone.sellerId === sellerId));
+        if (!quote.available) throw new BadRequestException('Uma loja não atende o CEP informado');
+        return sum + quote.shippingCents!;
+      }, 0);
+      if (dto.shippingQuoteCents !== undefined && dto.shippingQuoteCents !== shipping)
+        throw new ConflictException('O frete mudou. Confira a nova cotação antes de pagar');
       const coupon = dto.couponCode ? await this.prisma.coupon.findUnique({ where: { code: dto.couponCode } }) : null;
       const discount = coupon?.active && coupon.expiresAt > new Date()
         ? Math.floor(subtotal * coupon.percentOff / 100) : 0;
+      if (dto.expectedTotalCents !== undefined && dto.expectedTotalCents !== subtotal - discount + shipping)
+        throw new ConflictException('O total da compra mudou. Confira a sacola antes de pagar');
       if (subtotal - discount + shipping < MIN_ASAAS_PAYMENT_CENTS)
         throw new BadRequestException('O Asaas exige um valor mínimo de R$ 10,00 por cobrança. Ajuste o carrinho antes de continuar.');
     }

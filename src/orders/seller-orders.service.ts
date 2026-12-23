@@ -30,6 +30,8 @@ function toSellerOrder(o: any) {
     couponCode: o.couponCode ?? null,
     discountCents: o.discountCents ?? 0,
     shippingCents: o.shippingCents,
+    shippingMinDays: o.shippingMinDays,
+    shippingMaxDays: o.shippingMaxDays,
     totalCents: o.totalCents,
     commissionBps: o.commissionBps,
     commissionCents: o.commissionCents,

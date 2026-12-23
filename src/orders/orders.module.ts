@@ -16,6 +16,8 @@ import { FinanceService } from './finance.service';
 import { PayoutDestinationService } from './payout-destination.service';
 import { StatementReconciliationService } from './statement-reconciliation.service';
 import { OrderEmailService } from './order-email.service';
+import { ShippingService } from './shipping.service';
+import { SellerShippingController, ShippingQuoteController } from './shipping.controller';
 
 @Module({
   imports: [SellersModule],
@@ -30,6 +32,8 @@ import { OrderEmailService } from './order-email.service';
     PublicSellerReviewsController,
     AdminFinanceController,
     SellerFinanceController,
+    SellerShippingController,
+    ShippingQuoteController,
   ],
   providers: [
     OrdersService,
@@ -42,6 +46,7 @@ import { OrderEmailService } from './order-email.service';
     PayoutDestinationService,
     StatementReconciliationService,
     OrderEmailService,
+    ShippingService,
   ],
   exports: [OrdersService],
 })

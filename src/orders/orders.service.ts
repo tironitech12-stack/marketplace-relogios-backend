@@ -8,6 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { CheckoutDto } from './dto/checkout.dto';
+import { priceShipping } from './shipping.service';
 
 export const RESERVATION_MINUTES = 30;
 const MINUTE = 60_000;
@@ -36,6 +37,8 @@ export function toCustomerOrder(o: any) {
     couponCode: o.couponCode ?? null,
     discountCents: o.discountCents ?? 0,
     shippingCents: o.shippingCents,
+    shippingMinDays: o.shippingMinDays,
+    shippingMaxDays: o.shippingMaxDays,
     totalCents: o.totalCents,
     commissionBps: o.commissionBps,
     commissionCents: o.commissionCents,
@@ -121,13 +124,21 @@ export class OrdersService {
         coupon = { code: found.code, percentOff: found.percentOff };
       }
 
+      const zones = await tx.shippingZone.findMany({ where: { sellerId: { in: [...bySeller.keys()] } }, orderBy: { cepStart: 'asc' } });
+      const quotes = new Map([...bySeller].map(([sellerId, lines]) => [sellerId, priceShipping(dto.zipCode, lines, zones.filter(zone => zone.sellerId === sellerId))]));
+      if ([...quotes.values()].some(quote => !quote.available)) throw new BadRequestException('Uma loja não atende o CEP informado');
+      const quotedShipping = [...quotes.values()].reduce((sum, quote) => sum + (quote.shippingCents ?? 0), 0);
+      if (dto.shippingQuoteCents !== undefined && quotedShipping !== dto.shippingQuoteCents)
+        throw new ConflictException('O frete mudou. Confira a nova cotação antes de pagar');
+
       const orders: any[] = [];
       for (const [sellerId, lines] of bySeller) {
         const subtotal = lines.reduce(
           (n, r) => n + r.listing.priceCents * r.quantity,
           0,
         );
-        const shipping = lines.reduce((n, r) => n + r.listing.shippingCents, 0);
+        const quote = quotes.get(sellerId)!;
+        const shipping = quote.shippingCents!;
         const discount = coupon ? Math.floor((subtotal * coupon.percentOff) / 100) : 0;
         const discountedSubtotal = subtotal - discount;
         const total = discountedSubtotal + shipping;
@@ -142,6 +153,8 @@ export class OrdersService {
               couponCode: coupon?.code ?? null,
               discountCents: discount,
               shippingCents: shipping,
+              shippingMinDays: quote.minDays,
+              shippingMaxDays: quote.maxDays,
               totalCents: total,
               commissionBps: bps,
               commissionCents: commission,
@@ -157,12 +170,12 @@ export class OrdersService {
               state: dto.state,
               expiresAt: new Date(now.getTime() + RESERVATION_MINUTES * MINUTE),
               items: {
-                create: lines.map((r) => ({
+                create: lines.map((r, index) => ({
                   listingId: r.listingId,
                   title: r.listing.title,
                   brand: r.listing.brand,
                   unitPriceCents: r.listing.priceCents,
-                  shippingCents: r.listing.shippingCents,
+                  shippingCents: quote.mode === 'ZONE' ? (index === 0 ? shipping : 0) : r.listing.shippingCents,
                   quantity: r.quantity,
                 })),
               },
@@ -171,6 +184,8 @@ export class OrdersService {
           }),
         );
       }
+      if (dto.expectedTotalCents !== undefined && orders.reduce((sum, order) => sum + order.totalCents, 0) !== dto.expectedTotalCents)
+        throw new ConflictException('O total da compra mudou. Confira a sacola antes de pagar');
       await tx.cartItem.deleteMany({ where: { userId } });
       return orders;
     });

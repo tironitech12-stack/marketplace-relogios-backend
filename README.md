@@ -89,7 +89,13 @@ Autenticação: envie `Authorization: Bearer <accessToken>`.
 - Estados: `PENDING_PAYMENT` → `PAID` → `SHIPPED` → `DELIVERED`; `PENDING_PAYMENT` → `CANCELLED` (cliente ou expiração).
 - Checkout é tudo ou nada: baixa de estoque condicional dentro de uma transação; se qualquer item falhar, nada é baixado e o carrinho fica intacto. Reserva de 30 min; uma rotina por minuto cancela pedidos vencidos e devolve o estoque.
 - Comissão (`COMMISSION_BPS`, padrão 1200 = 12%) é sobre os produtos, sem frete, e fica registrada no pedido. `sellerNetCents` = total − comissão.
-- Confirmação de pagamento é o método interno `OrdersService.markPaid` (não há rota HTTP); o webhook do Asaas vai chamá-lo na próxima etapa.
+- A confirmação de pagamento é processada pelo webhook autenticado do Asaas; não há rota pública para marcar pedidos como pagos manualmente.
+
+### Frete por CEP
+
+- Cada vendedor aprovado cadastra faixas em `GET/POST/DELETE /seller/shipping-zones`, com CEP inicial/final, valor em centavos e prazo mínimo/máximo em dias úteis após o envio. Faixas da mesma loja não podem se sobrepor.
+- O comprador consulta `POST /shipping/quote` com seu CEP. A resposta traz preço e prazo por loja. Se uma loja tiver faixas, CEPs fora delas ficam indisponíveis para compra; sem faixas, vale o frete fixo dos anúncios e o prazo fica a confirmar.
+- O checkout envia `shippingQuoteCents` e `expectedTotalCents`; a API recalcula ambos antes de criar a cobrança. O pedido guarda o frete e o prazo cotados. A entrega e o rastreio continuam sob responsabilidade do vendedor.
 
 ## Testes
 
