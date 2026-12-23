@@ -53,6 +53,14 @@ describe('Checkout e reserva de estoque (e2e)', () => {
     const created = await checkout(cli.headers, { ...endereco, shippingQuoteCents: 1500, expectedTotalCents: 11500 });
     expect(created.status).toBe(201);
     expect(created.body.orders[0]).toMatchObject({ shippingCents: 1500, shippingMinDays: 2, shippingMaxDays: 5, totalCents: 11500 });
+    const id = created.body.orders[0].id;
+    await orders.markPaid(id);
+    t.prisma.profiles.find((profile: any) => profile.id === lojaA.profileId).document = '12345678909';
+    const shipped = await t.http().post(`/seller/orders/${id}/ship`).set(lojaA.headers).send({ trackingCode: 'BR123456789' });
+    expect(shipped.status).toBe(201);
+    expect(shipped.body.estimatedDelivery).toMatchObject({ from: expect.any(String), to: expect.any(String) });
+    const buyer = await t.http().get(`/orders/${id}`).set(cli.headers);
+    expect(buyer.body).toMatchObject({ trackingCode: 'BR123456789', estimatedDelivery: shipped.body.estimatedDelivery });
   });
 
   it('carrinho vazio ou endereço inválido dá 400; vendedor dá 403', async () => {

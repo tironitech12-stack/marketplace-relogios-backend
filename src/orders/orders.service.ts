@@ -9,6 +9,7 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { CheckoutDto } from './dto/checkout.dto';
 import { priceShipping } from './shipping.service';
+import { deliveryEstimate } from './delivery-estimate';
 
 export const RESERVATION_MINUTES = 30;
 const MINUTE = 60_000;
@@ -39,6 +40,7 @@ export function toCustomerOrder(o: any) {
     shippingCents: o.shippingCents,
     shippingMinDays: o.shippingMinDays,
     shippingMaxDays: o.shippingMaxDays,
+    estimatedDelivery: deliveryEstimate(o.shippedAt, o.shippingMinDays, o.shippingMaxDays),
     totalCents: o.totalCents,
     commissionBps: o.commissionBps,
     commissionCents: o.commissionCents,

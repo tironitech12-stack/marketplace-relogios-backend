@@ -8,6 +8,7 @@ import {
 import { isValidNfeKey, normalizeNfeKey } from '../listings/rules/nfe-key';
 import { PrismaService } from '../prisma/prisma.service';
 import { ShipOrderDto, UpdateTrackingDto } from './dto/order-ops.dto';
+import { deliveryEstimate } from './delivery-estimate';
 
 const INCLUDE = { items: true, returnRequest: true } as const;
 /** Endereço e telefone do comprador só são liberados à loja depois do pagamento. */
@@ -32,6 +33,7 @@ function toSellerOrder(o: any) {
     shippingCents: o.shippingCents,
     shippingMinDays: o.shippingMinDays,
     shippingMaxDays: o.shippingMaxDays,
+    estimatedDelivery: deliveryEstimate(o.shippedAt, o.shippingMinDays, o.shippingMaxDays),
     totalCents: o.totalCents,
     commissionBps: o.commissionBps,
     commissionCents: o.commissionCents,
