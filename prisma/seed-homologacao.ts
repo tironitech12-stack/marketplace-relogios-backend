@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { PrismaClient, OrderStatus } from '@prisma/client';
+import { prismaAdapter } from '../src/prisma/prisma-adapter';
 import * as bcrypt from 'bcryptjs';
 
 const databaseUrl = process.env.DATABASE_URL ?? '';
@@ -8,7 +9,7 @@ if (target.hostname !== '127.0.0.1' || target.port !== '55432' || target.pathnam
   throw new Error('Seed de homologação bloqueado: use somente 127.0.0.1:55432/dialharbor_homologacao');
 }
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({ adapter: prismaAdapter() });
 const ids = {
   buyer: '10000000-0000-4000-8000-000000000001',
   seller: '10000000-0000-4000-8000-000000000002',

@@ -5,6 +5,7 @@ API em NestJS + TypeScript com Postgres (Supabase) via Prisma. Esta primeira eta
 ## Como rodar
 
 1. Instale as dependências: `npm install` (já gera o cliente do Prisma).
+   Use Node.js 22.18 ou superior. O Prisma 7 lê `DIRECT_URL` em `prisma.config.ts` para comandos de migração e usa `DATABASE_URL` no adaptador PostgreSQL da API.
 2. Copie `.env.example` para `.env` e preencha:
    - `DATABASE_URL` e `DIRECT_URL`: no painel do Supabase, **Connect → ORMs → Prisma**. Troque `[YOUR-PASSWORD]` pela senha do banco.
    - `JWT_SECRET`: um texto longo e aleatório (mínimo 16 caracteres).

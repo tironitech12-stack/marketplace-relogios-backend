@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
+import { prismaAdapter } from '../src/prisma/prisma-adapter';
 
 const target = new URL(process.env.DATABASE_URL ?? '');
 if (target.hostname !== '127.0.0.1' || target.port !== '55432' || target.pathname !== '/dialharbor_homologacao') {
@@ -8,7 +9,7 @@ if (target.hostname !== '127.0.0.1' || target.port !== '55432' || target.pathnam
 const orderId = process.argv[2];
 if (!orderId || !/^[0-9a-f-]{36}$/i.test(orderId)) throw new Error('Informe o UUID do pedido');
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({ adapter: prismaAdapter() });
 async function main() {
   const result = await prisma.order.updateMany({
     where: { id: orderId, status: 'PENDING_PAYMENT', paymentSessionId: null },
