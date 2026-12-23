@@ -9,7 +9,7 @@ Antes da abertura, execute também `npm test -- --runInBand`, `npm run test:e2e 
 ## Pendências para liberar vendas ao público
 
 - **Compra real controlada:** quando houver orçamento, concluir uma compra com valor permitido pelo Asaas e conferir pedido, cobrança, webhook, status do comprador/vendedor/admin, envio, rastreio, entrega e conciliação. A homologação no sandbox já cobriu a lógica, mas não comprova a configuração da conta de produção de ponta a ponta. Não criar pedidos falsos na produção.
-- **Atendimento:** definir canal e horário de suporte da empresa e substituir “Atendimento em breve” no rodapé. As ocorrências dentro de pedidos funcionam, mas compradores antes de uma compra ainda precisam de um contato claro.
+- **Atendimento:** o contato público é `tironitech12@gmail.com`. Definir quem acompanha a caixa e o horário de resposta antes da abertura; as ocorrências dentro de pedidos continuam disponíveis nos painéis.
 - **E-mails:** definir o domínio/remetente da empresa; configurar `RESEND_API_KEY`, `EMAIL_FROM` e `EMAIL_NOTIFICATIONS_START_AT` no Render e enviar um teste real. Até lá, acompanhar pedidos e ocorrências pelos painéis.
 - **Dependências:** revisar os quatro alertas altos atualmente reportados por `npm audit --omit=dev`, concentrados na árvore do Prisma. O `npm audit` sugere uma atualização principal do Prisma; tratá-la em uma mudança isolada com testes e migrações verificados.
 - **Operação:** documentar responsáveis por aprovação de vendedores/anúncios, ocorrências, devoluções, estornos e repasses. Fazer uma última revisão das políticas comerciais e do conteúdo público antes de abrir a divulgação.
