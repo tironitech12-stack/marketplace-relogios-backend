@@ -1,18 +1,19 @@
 import { BadGatewayException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Order, PaymentSession, PayoutDestination, Prisma, ReturnRequest, SellerPayout } from '@prisma/client';
+import { DeliveryIssue, Order, PaymentSession, PayoutDestination, Prisma, ReturnRequest, SellerPayout } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { RecordPayoutDto } from './dto/finance.dto';
 import { destinationSnapshot } from './payout-destination.service';
 
-type FinanceOrder = Order & { paymentSession: PaymentSession | null; returnRequest: ReturnRequest | null; payout: SellerPayout | null; seller: { storeName: string; payoutDestination: PayoutDestination | null } };
+type FinanceOrder = Order & { paymentSession: PaymentSession | null; returnRequest: ReturnRequest | null; deliveryIssue: DeliveryIssue | null; payout: SellerPayout | null; seller: { storeName: string; payoutDestination: PayoutDestination | null } };
 type AsaasPayment = { id?: string; externalReference?: string; checkoutSession?: string | null; billingType?: string; value?: number; status?: string; deleted?: boolean; refunds?: { status?: string }[] | null; chargeback?: { status?: string } | null };
-const ORDER_INCLUDE = { paymentSession: true, returnRequest: true, payout: true, seller: { select: { storeName: true, payoutDestination: true } } } as const;
+const ORDER_INCLUDE = { paymentSession: true, returnRequest: true, deliveryIssue: true, payout: true, seller: { select: { storeName: true, payoutDestination: true } } } as const;
 
 function payoutState(order: FinanceOrder, now = new Date()) {
-  if (order.payout && ((order.returnRequest && order.returnRequest.status !== 'REJECTED') || order.paymentSession?.status === 'REVIEW')) return 'PAYOUT_EXCEPTION';
+  if (order.payout && ((order.returnRequest && order.returnRequest.status !== 'REJECTED') || (order.deliveryIssue && order.deliveryIssue.status !== 'RESOLVED') || order.paymentSession?.status === 'REVIEW')) return 'PAYOUT_EXCEPTION';
   if (order.payout) return 'RECORDED';
   if (order.returnRequest && order.returnRequest.status !== 'REJECTED') return 'BLOCKED_RETURN';
+  if (order.deliveryIssue && order.deliveryIssue.status !== 'RESOLVED') return 'BLOCKED_DELIVERY_ISSUE';
   if (order.status !== 'DELIVERED' || !order.deliveredAt) return 'AWAITING_DELIVERY';
   if (!order.payoutReleaseAt || order.payoutReleaseAt > now) return 'ON_HOLD';
   if (order.sellerNetCents <= 0 || !order.paymentSession?.asaasPaymentId || order.paymentSession.status !== 'PAID') return 'PAYMENT_REVIEW';
@@ -30,6 +31,7 @@ function present(order: FinanceOrder) {
     status: order.status, totalCents: order.totalCents, commissionCents: order.commissionCents,
     sellerNetCents: order.sellerNetCents, deliveredAt: order.deliveredAt,
     payoutReleaseAt: order.payoutReleaseAt, returnStatus: order.returnRequest?.status ?? null,
+    deliveryIssueStatus: order.deliveryIssue?.status ?? null,
     refundAmountCents: order.returnRequest?.refundAmountCents ?? null,
     destination: order.seller.payoutDestination,
     payoutState: payoutState(order),

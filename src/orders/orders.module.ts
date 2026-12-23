@@ -18,6 +18,8 @@ import { StatementReconciliationService } from './statement-reconciliation.servi
 import { OrderEmailService } from './order-email.service';
 import { ShippingService } from './shipping.service';
 import { SellerShippingController, ShippingQuoteController } from './shipping.controller';
+import { DeliveryIssuesService } from './delivery-issues.service';
+import { BuyerDeliveryIssuesController, SellerDeliveryIssuesController, AdminDeliveryIssuesController } from './delivery-issues.controller';
 
 @Module({
   imports: [SellersModule],
@@ -34,6 +36,9 @@ import { SellerShippingController, ShippingQuoteController } from './shipping.co
     SellerFinanceController,
     SellerShippingController,
     ShippingQuoteController,
+    BuyerDeliveryIssuesController,
+    SellerDeliveryIssuesController,
+    AdminDeliveryIssuesController,
   ],
   providers: [
     OrdersService,
@@ -47,6 +52,7 @@ import { SellerShippingController, ShippingQuoteController } from './shipping.co
     StatementReconciliationService,
     OrderEmailService,
     ShippingService,
+    DeliveryIssuesService,
   ],
   exports: [OrdersService],
 })

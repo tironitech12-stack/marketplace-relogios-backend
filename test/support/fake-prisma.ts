@@ -17,6 +17,8 @@ export function createFakePrisma() {
   const orderItems: Row[] = [];
   const coupons: Row[] = [];
   const shippingZones: Row[] = [];
+  const deliveryIssues: Row[] = [];
+  const deliveryIssueMessages: Row[] = [];
   const allStores = () => [
     users,
     profiles,
@@ -30,6 +32,8 @@ export function createFakePrisma() {
     orderItems,
     coupons,
     shippingZones,
+    deliveryIssues,
+    deliveryIssueMessages,
   ];
   /** Aplica `{ decrement }` / `{ increment }` do Prisma ou grava o valor direto. */
   const applyData = (row: Row, data: Row) => {
@@ -58,6 +62,17 @@ export function createFakePrisma() {
     if (include?.buyer) {
       const u = users.find((x) => x.id === o.buyerId);
       out.buyer = u ? { id: u.id, name: u.name, email: u.email } : null;
+    }
+    return out;
+  };
+  const hydrateDeliveryIssue = (issue: Row, include?: any) => {
+    const out: Row = { ...issue };
+    if (include?.messages) out.messages = sortRows(deliveryIssueMessages.filter(message => message.issueId === issue.id), { createdAt: 'asc' }).map(message => ({ ...message }));
+    if (include?.order) {
+      const order = orders.find(row => row.id === issue.orderId);
+      out.order = order ? { ...order, items: orderItems.filter(item => item.orderId === order.id).map(item => ({ title: item.title })),
+        buyer: { name: users.find(user => user.id === order.buyerId)?.name },
+        seller: { storeName: profiles.find(profile => profile.id === order.sellerId)?.storeName, userId: profiles.find(profile => profile.id === order.sellerId)?.userId } } : null;
     }
     return out;
   };
@@ -161,6 +176,8 @@ export function createFakePrisma() {
     orderItems,
     coupons,
     shippingZones,
+    deliveryIssues,
+    deliveryIssueMessages,
     watchSpecs,
     photos,
     reviewLogs,
@@ -399,6 +416,15 @@ export function createFakePrisma() {
       findFirst: async ({ where }: any) => shippingZones.find((z) => matches(z, where)) ?? null,
       create: async ({ data }: any) => { const zone = { id: randomUUID(), createdAt: new Date(), ...data }; shippingZones.push(zone); return { ...zone }; },
       deleteMany: async ({ where }: any) => { let count = 0; for (let i = shippingZones.length - 1; i >= 0; i--) if (matches(shippingZones[i], where)) { shippingZones.splice(i, 1); count++; } return { count }; },
+    },
+    deliveryIssue: {
+      create: async ({ data }: any) => { if (deliveryIssues.some(issue => issue.orderId === data.orderId)) throw Object.assign(new Error('Unique constraint'), { code: 'P2002' }); const now = new Date(); const issue = { id: randomUUID(), status: 'WAITING_SELLER', createdAt: now, updatedAt: now, resolvedAt: null, ...data }; deliveryIssues.push(issue); return { ...issue }; },
+      findUnique: async ({ where, include }: any) => { const issue = deliveryIssues.find(row => row.id === where.id); return issue ? hydrateDeliveryIssue(issue, include) : null; },
+      findMany: async ({ where, include, orderBy }: any = {}) => sortRows(deliveryIssues.filter(issue => { const order = orders.find(row => row.id === issue.orderId); return matches(issue, { ...where, order: undefined }) && (!where?.order || matches(order ?? {}, where.order)); }), orderBy).map(issue => hydrateDeliveryIssue(issue, include)),
+      updateMany: async ({ where, data }: any) => { const rows = deliveryIssues.filter(issue => matches(issue, where)); rows.forEach(issue => { applyData(issue, data); issue.updatedAt = new Date(); }); return { count: rows.length }; },
+    },
+    deliveryIssueMessage: {
+      create: async ({ data }: any) => { const message = { id: randomUUID(), createdAt: new Date(), ...data }; deliveryIssueMessages.push(message); return { ...message }; },
     },
     order: {
       create: async ({ data, include }: any) => {

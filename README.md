@@ -97,6 +97,12 @@ Autenticação: envie `Authorization: Bearer <accessToken>`.
 - O comprador consulta `POST /shipping/quote` com seu CEP. A resposta traz preço e prazo por loja. Se uma loja tiver faixas, CEPs fora delas ficam indisponíveis para compra; sem faixas, vale o frete fixo dos anúncios e o prazo fica a confirmar.
 - O checkout envia `shippingQuoteCents` e `expectedTotalCents`; a API recalcula ambos antes de criar a cobrança. O pedido guarda o frete e o prazo cotados. A entrega e o rastreio continuam sob responsabilidade do vendedor.
 
+### Ocorrências de entrega
+
+- Após o envio e antes da confirmação do recebimento, o comprador pode abrir uma ocorrência vinculada ao pedido em `POST /buyer/delivery-issues/orders/:orderId`. Há uma ocorrência por pedido, com histórico de mensagens.
+- Comprador e vendedor acompanham apenas seus próprios pedidos por `GET /buyer/delivery-issues` e `GET /seller/delivery-issues`. Ambos podem responder; o admin vê todos em `GET /admin/delivery-issues`, responde e registra a conclusão em `POST /admin/delivery-issues/:id/resolve`.
+- O comprador pode reabrir uma ocorrência encerrada com uma nova mensagem. Enquanto ela estiver aberta, o repasse ao vendedor fica bloqueado para conferência. Este fluxo não cria devolução nem estorno automaticamente.
+
 ## Testes
 
 ## Conciliação e repasses manuais

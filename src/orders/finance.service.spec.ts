@@ -5,7 +5,7 @@ const order = () => ({
   id: 'order', sellerId: 'seller', seller: { storeName: 'Loja Demo', payoutDestination: { id: 'destination', version: 1, kind: 'PIX', status: 'VERIFIED', holderName: 'Loja Demo', holderDocument: '12345678901', pixKeyType: 'CPF', pixKey: '12345678901', bankCode: null, agency: null, account: null, accountDigit: null, accountType: null } }, status: 'DELIVERED',
   totalCents: 102000, commissionCents: 12000, sellerNetCents: 90000,
   deliveredAt: new Date('2026-12-01'), payoutReleaseAt: new Date('2026-12-08'),
-  returnRequest: null, payout: null,
+  returnRequest: null, deliveryIssue: null, payout: null,
   paymentSession: { id: 'session', status: 'PAID', amountCents: 102000, asaasPaymentId: 'pay_123', asaasCheckoutId: null },
 });
 const payment = () => ({ id: 'pay_123', externalReference: 'session', value: 1020, billingType: 'PIX', status: 'RECEIVED' });
@@ -27,6 +27,9 @@ describe('FinanceService', () => {
     row.returnRequest = { status: 'REQUESTED' } as never;
     global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => payment() });
     expect((await service.reconcile('order')).eligible).toBe(false);
+    row.returnRequest = null;
+    row.deliveryIssue = { status: 'WAITING_SELLER' } as never;
+    expect((await service.reconcile('order')).payoutState).toBe('BLOCKED_DELIVERY_ISSUE');
   });
 
   it('recusa cobrança de outra sessão e contestação', async () => {

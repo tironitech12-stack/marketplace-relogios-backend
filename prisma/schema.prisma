@@ -248,6 +248,7 @@ model Order {
   sellerReview SellerReview?
   payout SellerPayout?
   emailNotifications EmailNotification[]
+  deliveryIssue DeliveryIssue?
 
   @@index([buyerId])
   @@index([sellerId, status])
@@ -272,6 +273,37 @@ model EmailNotification {
 
   @@unique([orderId, kind, eventAt])
   @@index([status, availableAt])
+}
+
+enum DeliveryIssueStatus {
+  WAITING_SELLER
+  WAITING_BUYER
+  RESOLVED
+}
+
+model DeliveryIssue {
+  id String @id @default(uuid()) @db.Uuid
+  orderId String @unique @db.Uuid
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status DeliveryIssueStatus @default(WAITING_SELLER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  resolvedAt DateTime?
+  messages DeliveryIssueMessage[]
+
+  @@index([status, updatedAt])
+}
+
+model DeliveryIssueMessage {
+  id String @id @default(uuid()) @db.Uuid
+  issueId String @db.Uuid
+  issue DeliveryIssue @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  authorId String @db.Uuid
+  authorRole Role
+  body String @db.VarChar(1500)
+  createdAt DateTime @default(now())
+
+  @@index([issueId, createdAt])
 }
 
 enum ReturnStatus {
